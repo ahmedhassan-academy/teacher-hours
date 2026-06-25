@@ -77,6 +77,62 @@
   .detail-head .av{ width:42px; height:42px; border-radius:12px; font-size:15px; }
   .detail-head .dt{ font-size:17px; font-weight:900; color:var(--navy); letter-spacing:-.01em; }
   .detail-head .dsub{ font-size:12px; font-weight:700; color:var(--faint); margin-top:1px; }
+
+  /* --- Option A: teacher pager + personal schedule sheet --- */
+  .tpager{ display:flex; align-items:center; gap:8px; margin-bottom:14px; }
+  .tpager .arw{ width:36px; height:36px; border-radius:11px; border:1px solid var(--line); background:#fff; color:var(--navy);
+    font-weight:900; font-size:17px; cursor:pointer; flex-shrink:0; display:grid; place-items:center; transition:.14s; }
+  .tpager .arw:hover{ border-color:var(--navy-light); background:var(--navy-50); }
+  .tpager .chips{ display:flex; gap:6px; overflow-x:auto; padding:3px 1px; flex:1; scrollbar-width:thin; }
+  .tchip{ display:inline-flex; align-items:center; gap:7px; padding:7px 12px; border-radius:999px; border:1px solid var(--line);
+    background:#fff; color:var(--muted); font-weight:800; font-size:12.5px; cursor:pointer; white-space:nowrap; flex-shrink:0; transition:.14s; }
+  .tchip:hover{ border-color:var(--navy-light); color:var(--navy); }
+  .tchip.on{ background:var(--navy); color:#fff; border-color:var(--navy); box-shadow:var(--shadow-sm); }
+  .tchip .pos{ font-size:10px; font-weight:900; opacity:.7; }
+  .tchip .mini-ring{ width:9px; height:9px; border-radius:50%; flex-shrink:0; }
+
+  .tsheet{ background:#fff; border:1px solid var(--line); border-radius:var(--radius); box-shadow:var(--shadow-sm); padding:18px 20px; }
+  .tsheet-head{ display:flex; align-items:center; gap:14px; flex-wrap:wrap; margin-bottom:16px; }
+  .tsheet-head .av{ width:46px; height:46px; border-radius:13px; font-size:16px; }
+  .tsheet-head .sname{ font-size:20px; font-weight:900; color:var(--navy); letter-spacing:-.02em; }
+  .tsheet-head .ssub{ font-size:12px; font-weight:700; color:var(--faint); margin-top:1px; }
+  .tsheet-head .schips{ display:flex; gap:8px; flex-wrap:wrap; }
+  .tsheet-head .schip{ font-size:11.5px; font-weight:800; color:var(--navy); background:var(--navy-50); border-radius:999px; padding:5px 11px; }
+  .tsheet-head .schip b{ font-weight:900; }
+  .tsheet-head .acts{ margin-left:auto; display:flex; gap:8px; }
+  .tsheet-cols{ display:grid; grid-template-columns:repeat(3,1fr); gap:14px; }
+  @media(max-width:980px){ .tsheet-cols{ grid-template-columns:1fr; } }
+  .daycol{ border:1px solid var(--line); border-radius:14px; overflow:hidden; background:#fff; }
+  .daycol.empty{ opacity:.6; }
+  .daycol .dch{ background:var(--navy); color:#fff; font-weight:900; font-size:12.5px; padding:9px 12px; text-align:center; letter-spacing:.03em;
+    display:flex; align-items:center; justify-content:center; gap:8px; }
+  .daycol .dch .occ{ font-size:10px; font-weight:800; color:var(--gold); background:rgba(255,255,255,.12); border-radius:999px; padding:1px 8px; }
+  .hrow{ display:flex; gap:9px; padding:6px 9px; border-bottom:1px dashed var(--line); align-items:stretch; }
+  .hrow:last-child{ border-bottom:none; }
+  .hrow .hh{ width:50px; flex-shrink:0; font-size:10px; font-weight:800; color:var(--faint); padding-top:5px; font-variant-numeric:tabular-nums; }
+  .hblk{ flex:1; border-radius:9px; padding:6px 9px; min-height:32px; font-size:11.5px; }
+  .hblk .hl{ font-weight:900; font-size:12px; line-height:1.15; }
+  .hblk .hc{ font-size:10px; font-weight:700; opacity:.82; margin-top:1px; }
+  .hblk .hm{ display:flex; align-items:center; gap:6px; margin-top:4px; font-size:10px; font-weight:800; flex-wrap:wrap; }
+  .hblk.cls{ cursor:pointer; }
+  .hblk.soon{ background:var(--red-50); color:#9c1219; } .hblk.soon .hl{ color:var(--brand-red); }
+  .hblk.warn{ background:var(--gold-50); color:#8a5418; }
+  .hblk.ok{ background:var(--navy-50); color:var(--navy); }
+  .hblk.done{ background:repeating-linear-gradient(45deg,#F4F6FC,#F4F6FC 6px,#ECEFF8 6px,#ECEFF8 12px); color:#9AA1BC; }
+  .hblk.voice{ background:var(--gold-50); color:#9A6700; } .hblk.voice .hl{ color:#9A6700; }
+  .hblk.brk{ background:#F4F6FC; color:#9AA1BC; }
+  .hblk.free{ background:#fff; border:1.5px dashed var(--t-free); color:var(--navy-light); }
+  .pill.tiny{ font-size:9.5px; padding:2px 7px; }
+
+  /* print: isolate the personal sheet */
+  @media print {
+    .side, .topbar, .noprint, .featpanel, .featscrim{ display:none !important; }
+    .shell{ display:block !important; }
+    .content{ padding:0 !important; }
+    .tsheet{ box-shadow:none; border:none; padding:0; }
+    .tsheet-head .acts{ display:none !important; }
+    .daycol{ break-inside:avoid; }
+  }
 </style>
 </head>
 <body data-page="team" data-title="Team Performance" data-sub="Team grid + each teacher's full day in one view — see load, occupancy and who's finishing">
@@ -185,7 +241,7 @@
      STATIC SHELL (built once)
      ========================================================================= */
   content.innerHTML =
-    '<div class="card pad" style="margin-bottom:16px">' +
+    '<div class="card pad noprint" style="margin-bottom:16px">' +
       '<div class="ctl-bar">' +
         '<div class="grp" data-feat ' +
           'data-feat-eb="Switch the team" data-feat-title="Team switch — Semi-Private / Private / Morning" ' +
@@ -209,12 +265,12 @@
       '</div>' +
     '</div>' +
 
-    '<div class="perfhead" id="perfhead"></div>' +
+    '<div class="perfhead noprint" id="perfhead"></div>' +
 
-    '<div class="sech"><span class="st">Team leaderboard</span>' +
+    '<div class="sech noprint"><span class="st">Team leaderboard</span>' +
       '<span class="ss" id="gridSub"></span><span class="ln"></span></div>' +
-    '<div class="matrix-wrap"><table class="matrix"><thead><tr id="matHead"></tr></thead><tbody id="matBody"></tbody></table></div>' +
-    '<div class="legend">' +
+    '<div class="matrix-wrap noprint"><table class="matrix"><thead><tr id="matHead"></tr></thead><tbody id="matBody"></tbody></table></div>' +
+    '<div class="legend noprint">' +
       '<span><i style="background:var(--soon)"></i> Ending &le; 1 week</span>' +
       '<span><i style="background:var(--warn)"></i> Ending &le; 2 weeks</span>' +
       '<span><i style="background:var(--ok)"></i> Running</span>' +
@@ -224,9 +280,10 @@
       '<span><i style="border:1.5px dashed var(--t-free);background:#fff"></i> Free / empty</span>' +
     '</div>' +
 
-    '<div class="sech" style="margin-top:24px"><span class="st">Selected teacher — full day</span>' +
-      '<span class="ss" id="detailSub"></span><span class="ln"></span></div>' +
-    '<div class="detail-grid"><div id="dayCol"></div><div id="statCol" class="col" style="gap:16px"></div></div>';
+    '<div class="sech noprint" style="margin-top:24px"><span class="st">Each teacher — personal schedule</span>' +
+      '<span class="ss">flip through every teacher · all three day-pairs at once · print or share one sheet</span><span class="ln"></span></div>' +
+    '<div id="pager" class="tpager noprint"></div>' +
+    '<div id="sheet" class="tsheet"></div>';
 
   /* ---------- segmented toggles ---------- */
   var segTeam = document.getElementById('segTeam');
@@ -414,17 +471,122 @@
   }
 
   /* =========================================================================
-     R4 — DETAIL: selected teacher's full day (timeline left, stats right)
+     R4 — PERSONAL SCHEDULE SHEET + teacher pager (Option A)
+     One teacher alone, all three day-pairs at once, printable & shareable.
      ========================================================================= */
   function selectTeacher(t){
-    if(state.selectedTeacher!==t){
-      state.selectedTeacher=t;
-      renderGrid();   // repaint to move the .sel highlight
-    }
-    renderDetail();
+    state.selectedTeacher = t;
+    renderGrid();    // move the .sel highlight in the leaderboard
+    renderPager();   // move the active chip
+    renderSheet();   // redraw the personal sheet
   }
 
-  function renderDetail(){
+  function orderedTeachers(){ return leaderboard().map(function(r){ return r.t; }); }
+  function loadColor(occ){ return occ>=70?'var(--green-ok)':occ>=40?'var(--navy-light)':'var(--gold)'; }
+
+  /* ---- pager: ‹ ›  + a chip per teacher (leaderboard order) ---- */
+  function renderPager(){
+    var pager=document.getElementById('pager'), list=orderedTeachers();
+    var html='<button class="arw" id="pgPrev" title="Previous teacher">‹</button><div class="chips" id="pgChips">';
+    list.forEach(function(t,i){
+      var occ=metrics(t).occ;
+      html += '<button class="tchip'+(t===state.selectedTeacher?' on':'')+'" data-t="'+encodeURIComponent(t)+'">'+
+        '<span class="mini-ring" style="background:'+loadColor(occ)+'"></span>'+
+        '<span class="pos">#'+(i+1)+'</span>'+window.tname(t)+'</button>';
+    });
+    html += '</div><button class="arw" id="pgNext" title="Next teacher">›</button>';
+    pager.innerHTML=html;
+    pager.querySelectorAll('.tchip').forEach(function(b){
+      b.addEventListener('click', function(){ selectTeacher(decodeURIComponent(b.getAttribute('data-t'))); });
+    });
+    document.getElementById('pgPrev').addEventListener('click', function(){
+      var l=orderedTeachers(), i=l.indexOf(state.selectedTeacher); selectTeacher(l[(i-1+l.length)%l.length]);
+    });
+    document.getElementById('pgNext').addEventListener('click', function(){
+      var l=orderedTeachers(), i=l.indexOf(state.selectedTeacher); selectTeacher(l[(i+1)%l.length]);
+    });
+    var on=pager.querySelector('.tchip.on'); if(on && on.scrollIntoView) on.scrollIntoView({block:'nearest',inline:'center'});
+  }
+
+  /* ---- one hour block for the sheet; class blocks carry data-cls for wiring ---- */
+  function hourBlockHtml(t, day, h){
+    var s=slotAt(t, day, h);
+    if(!s || s.type==='free' || s.type==='none') return '<div class="hblk free">Free</div>';
+    if(s.type==='break') return '<div class="hblk brk"><div class="hl">Break</div></div>';
+    if(s.type==='voice') return '<div class="hblk voice"><div class="hl">🎙 Voice-note</div><div class="hc">record student voice-notes</div></div>';
+    var dl=daysLabel(s.end);
+    return '<div class="hblk cls '+dl.bk+'" data-cls="'+h+'|'+day+'">' +
+      '<div class="hl">'+(s.level||'Class')+'</div>' +
+      '<div class="hc">'+shortCode(s.code)+'</div>' +
+      '<div class="hm"><span>'+window.fmt(window.D(s.start))+'→'+window.fmt(window.D(s.end))+'</span>' +
+        '<span class="pill tiny '+pillLight(dl.bk)+'">'+dl.txt+'</span>'+(s.n!=null?'<span class="pill tiny">#'+s.n+'</span>':'')+'</div>' +
+    '</div>';
+  }
+  function dayOcc(t, day){
+    var hours=team_().hours, busy=0;
+    hours.forEach(function(h){ var s=slotAt(t,day,h); if(s && (s.type==='class'||s.type==='voice')) busy++; });
+    return hours.length?Math.round(busy/hours.length*100):0;
+  }
+
+  /* ---- the personal schedule sheet: one teacher, all three day-pairs ---- */
+  function renderSheet(){
+    var t=state.selectedTeacher; if(!t) return;
+    var hours=team_().hours, weekHrs=weekClasses(t).length;
+    var codes={}; weekClasses(t).forEach(function(s){ if(s.code) codes[s.code]=1; });
+    var groups=Object.keys(codes).length, sample=sampleScore(t);
+
+    var cols='';
+    window.DAYS.forEach(function(day){
+      var hasClass=team_().slots.some(function(s){ return s.t===t && s.day===day && s.type==='class'; });
+      var rows='';
+      hours.forEach(function(h){ rows += '<div class="hrow"><span class="hh">'+(window.HLAB[h]||h)+'</span>'+hourBlockHtml(t,day,h)+'</div>'; });
+      cols += '<div class="daycol'+(hasClass?'':' empty')+'">' +
+        '<div class="dch">'+window.DAYLAB[day]+'<span class="occ">'+dayOcc(t,day)+'% full</span></div>'+rows+'</div>';
+    });
+
+    var sheet=document.getElementById('sheet');
+    sheet.innerHTML =
+      '<div class="tsheet-head">' +
+        '<span class="av navy">'+initials(t)+'</span>' +
+        '<div><div class="sname">'+window.tname(t)+'</div>' +
+          '<div class="ssub">'+team_().label+' team · personal weekly schedule · all day-pairs</div></div>' +
+        '<div class="schips" data-feat ' +
+          'data-feat-eb="Per-teacher sheet" data-feat-title="'+window.tname(t)+'&#39;s own schedule" ' +
+          'data-feat-what="The whole page so far is the team; this band is one teacher alone — every working hour across all three day-pairs (Sat/Tue, Sun/Wed, Mon/Thu) on a single printable sheet, exactly like their tab in your spreadsheet." ' +
+          'data-feat-why="Managers read the team grid; a teacher just wants their own timetable. The pager flips through everyone one at a time so you can review, print or send each sheet individually." ' +
+          'data-feat-crm="Arbor and Teachworks both export a per-staff timetable; this is the same idea, kept in the team view with ‹ › paging and a shareable link." ' +
+          'data-feat-edge="One click prints or shares a single teacher&#39;s sheet — no separate report screen.">' +
+          '<span class="schip"><b>'+weekHrs+'</b> hrs/wk</span>' +
+          '<span class="schip"><b>'+groups+'</b> groups</span>' +
+          '<span class="schip"><b>'+sample+'%</b> score*</span>' +
+        '</div>' +
+        '<div class="acts">' +
+          '<button class="btn ghost" id="shShare">↗ Share</button>' +
+          '<button class="btn primary" id="shPrint">🖨 Print sheet</button>' +
+        '</div>' +
+      '</div>' +
+      '<div class="tsheet-cols">'+cols+'</div>' +
+      '<p class="muted" style="font-size:11px;margin-top:12px">Click any class block for details · *sample rubric score, placeholder until wired to the real rubric.</p>';
+
+    sheet.querySelectorAll('.hblk.cls[data-cls]').forEach(function(node){
+      var p=node.getAttribute('data-cls').split('|'), h=Number(p[0]), day=p[1], s=slotAt(t,day,h);
+      node.addEventListener('click', cellFeature('class', t, day, h, s, daysLabel(s?s.end:null)));
+    });
+    document.getElementById('shPrint').addEventListener('click', function(){ window.print(); });
+    document.getElementById('shShare').addEventListener('click', function(){ shareTeacher(t); });
+  }
+
+  function shareTeacher(t){
+    var url=location.origin+location.pathname+'?team='+state.team+'&t='+encodeURIComponent(t);
+    function done(){ window.showFeature({ eb:'Share', title:'Link to '+window.tname(t)+'’s schedule',
+      what:'Copied a direct link that opens this page straight to '+window.tname(t)+'’s personal sheet: '+url,
+      why:'Send one teacher their own schedule without exposing the whole team view — paste it in WhatsApp or email.',
+      crm:'Most CRMs export a per-teacher timetable PDF; a shareable deep-link is the lighter version. Print gives the PDF.' }); }
+    if(navigator.clipboard && navigator.clipboard.writeText){ navigator.clipboard.writeText(url).then(done, done); } else { done(); }
+  }
+
+  /* (legacy single-day detail renderer kept below but no longer wired) */
+  function renderDetail_unused(){
     var t=state.selectedTeacher, day=state.day;
     document.getElementById('detailSub').textContent =
       window.tname(t)+' · '+window.DAYLAB[day]+' · '+team_().label;
@@ -606,8 +768,16 @@
 
     renderHeader();
     renderGrid();
-    if(state.selectedTeacher) renderDetail();
+    if(state.selectedTeacher){ renderPager(); renderSheet(); }
   }
+
+  // deep-link: ?team=&t=&day=  (so a shared per-teacher link opens straight to that sheet)
+  (function(){
+    var q=new URLSearchParams(location.search);
+    var qteam=q.get('team'); if(qteam && window.TEAMS[qteam]) state.team=qteam;
+    var qday=q.get('day');   if(qday && window.DAYS.indexOf(qday)>=0) state.day=qday;
+    var qt=q.get('t');       if(qt){ var dec=decodeURIComponent(qt); if(team_().teachers.indexOf(dec)>=0) state.selectedTeacher=dec; }
+  })();
 
   render();
 };</script>
