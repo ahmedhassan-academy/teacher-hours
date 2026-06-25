@@ -1,0 +1,103 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Teacher Working-Day · 5 Mockups — Ahmed Hassan Academy</title>
+<link rel="stylesheet" href="shared.css">
+</head>
+<body data-page="index" data-title="Teacher Working-Day" data-sub="5 clickable mockups · what each teacher does every hour, with start & end dates">
+<div class="shell">
+  <aside class="side" id="side"></aside>
+  <main class="main">
+    <header class="topbar" id="topbar"></header>
+    <div class="content" id="content">
+
+      <div class="card pad" style="margin-bottom:18px;display:flex;gap:18px;align-items:center;flex-wrap:wrap">
+        <img src="logo.png" style="width:70px;height:70px;border-radius:16px" alt="logo">
+        <div class="grow" style="min-width:240px">
+          <div class="eyebrow">Education Team · New feature</div>
+          <div class="h1" style="margin:4px 0 6px">A place for every teacher's 8-hour day</div>
+          <p class="muted" style="font-size:14px;max-width:640px">
+            Record what each teacher does in <b>every working hour</b> — class, break, prep, or recording voice-notes —
+            with each group's <b>start &amp; end date</b>, so you can see when groups finish and when teachers free up.
+            Below are 5 different takes on the same feature. <b>Click any <span style="color:#9A6700">ⓘ</span> element to learn what it does.</b>
+          </p>
+        </div>
+        <div class="hinttip">👆 <b>Tip:</b>&nbsp;tap highlighted parts</div>
+      </div>
+
+      <!-- research summary -->
+      <div class="card pad" style="margin-bottom:22px"
+           data-feat-eb="Research" data-feat-title="What the research found"
+           data-feat-what="We studied Arbor, OpenEduCat, Teachworks, Teach 'n Go, TutorBird and Fedena. None offer a ready-made 8-hour activity grid — they all store 'slots' (teacher + group + time + day) and draw them on a calendar."
+           data-feat-why="It means your idea is a small custom build on a proven, standard model — not a risky invention. You already have the data (the spreadsheet) and the end-view (the dashboard)."
+           data-feat-crm="The universal trick (from Arbor): never leave non-teaching time as an empty gap — make breaks, prep and voice-notes their own 'slot type' so the teacher reads as busy. That is exactly your voice-note row."
+           data-feat-edge="'Ending soon' alerts and a graduation wave basically don't exist in these products — your end-view already has them. On that piece you're ahead of the market.">
+        <div class="card-h"><span class="feat-dot">i</span><span class="t">What the research said (in one line)</span><span class="sub">click to expand</span></div>
+        <p style="font-size:14px;color:var(--ink)">
+          Every real system stores a <b>slot</b> = <i>teacher + group + hour + day + start/end</i> and draws it on a calendar.
+          The pro trick is making <b>breaks / prep / voice-notes real typed slots</b>. Your "ending-soon" view is something most CRMs <b>don't</b> have.
+        </p>
+      </div>
+
+      <div class="h2" style="margin:0 0 12px">The 5 mockups</div>
+      <div id="cards" class="kpis" style="grid-template-columns:repeat(auto-fit,minmax(330px,1fr))"></div>
+
+    </div>
+  </main>
+</div>
+
+<script src="data.js"></script>
+<script src="app.js"></script>
+<script>
+window.PAGE_INIT=function(){
+  const CARDS=[
+    {href:'1-day.html',n:'1',ic:'🗓️',t:'Teacher Day (hour-by-hour)',
+     d:'Pick one teacher → see their whole working day as a vertical timeline. Every hour is a coloured block: class, break, or voice-note, with the group level, start→end dates and a "days left" badge.',
+     tag:'The hero view', acc:'accent-navy',
+     feat:{title:'Teacher Day timeline',what:'A single teacher\'s full 4 PM–12 AM (or morning) day, hour by hour. Each block shows the activity type, the level, the group code, start→end and how many days until it finishes.',why:'This is the direct answer to "what does each teacher do every hour". Voice-note and break show as real blocks, not gaps.',crm:'Teachworks shows a single-teacher day with lessons + shaded unavailable time. Arbor builds the day from typed slots (lesson, PPA/prep, etc.).'}},
+    {href:'2-grid.html',n:'2',ic:'🧮',t:'Team Occupancy Grid',
+     d:'The whole team at once: teachers down the side, hours across the top. Cells are coloured by how close each group is to ending; empty cells = free capacity. Switch team & day, scrub the date.',
+     tag:'Who\'s free / who\'s loaded', acc:'accent-gold',
+     feat:{title:'Team occupancy grid',what:'A teachers × hours matrix for a whole team on a given day. Colour = closeness to the group\'s end date. Dashed = free hour.',why:'See at a glance who is overloaded and where empty hours are, so you can fill them or rebalance.',crm:'Arbor\'s "Free Staff Finder" and Teachworks\' all-teachers day view do exactly this — find who is available at a time.'}},
+    {href:'3-slot.html',n:'3',ic:'➕',t:'Add / Edit a Slot',
+     d:'The data-entry side. A form to add one hour-slot: teacher, group, type (class/break/voice/prep), day-pair, hour, start date, end date, repeat-until. Live clash check warns about double-booking.',
+     tag:'The data model', acc:'accent-green',
+     feat:{title:'Add / edit slot form',what:'Create one slot with a type, a day-pair, an hour and a start/end date with weekly repeat. A clash check stops you double-booking a teacher.',why:'This is how the table gets filled. Start/end dates on the group auto-generate the weekly hours between them.',crm:'OpenEduCat\'s "Generate Sessions" takes start+end dates and a weekly pattern; it blocks a teacher being booked twice at the same time.'}},
+    {href:'4-workload.html',n:'4',ic:'⚖️',t:'Workload + Free-slot Finder',
+     d:'Capacity dashboard. Teaching-hours bar per teacher with an overload line, utilisation %, and a "find a free teacher at this time" tool. Red bars = over the cap.',
+     tag:'Capacity & balance', acc:'accent-red',
+     feat:{title:'Workload & finder',what:'Counts each teacher\'s weekly teaching hours against a cap, shows utilisation, and finds who is free at a chosen day+hour.',why:'Stops overload and surfaces spare capacity to sell or reassign.',crm:'Arbor\'s "Teacher Hours" report counts periods by type; Teach \'n Go shows scheduled hours "to avoid overload" + booking limits.'}},
+    {href:'5-ending.html',n:'5',ic:'🏁',t:'Ending Soon / Graduation',
+     d:'Your unique edge. A 6-week roadmap of group end-dates as a wave, a "frees up on" ranking per teacher, an "ending this week" alert list, and re-fill suggestions for freed slots.',
+     tag:'Your edge — CRMs lack this', acc:'accent-navy',
+     feat:{title:'Ending-soon roadmap',what:'Shows when every group finishes, when each teacher frees up, alerts for groups ending this week, and suggests re-filling freed hours.',why:'Lets you act before a slot empties — re-book or move a waitlisted group in.',crm:'Almost no CRM has this as a feature; freed time just appears as gaps. This is the part where your tool beats them.',edge:'Keep & grow this — it is the clearest advantage over Teachworks / Arbor / OpenEduCat.'}},
+  ];
+  const wrap=document.getElementById('cards');
+  CARDS.forEach(c=>{
+    const card=document.createElement('div');
+    card.className='kpi '+c.acc;
+    card.style.cssText='padding:18px;cursor:pointer';
+    card.innerHTML=`
+      <div class="row" style="gap:10px;margin-bottom:8px">
+        <div class="av navy" style="border-radius:11px">${c.n}</div>
+        <div class="grow"><div style="font-weight:900;color:var(--navy);font-size:15.5px">${c.ic} ${c.t}</div>
+        <div class="eyebrow" style="margin-top:2px">${c.tag}</div></div>
+      </div>
+      <p class="muted" style="font-size:13px;line-height:1.5;margin-bottom:14px">${c.d}</p>
+      <div class="row" style="gap:8px">
+        <a class="btn primary" href="${c.href}">Open mockup →</a>
+        <button class="btn ghost feat-info"
+          data-feat-eb="Mockup ${c.n}" data-feat-title="${c.feat.title}"
+          data-feat-what="${c.feat.what}" data-feat-why="${c.feat.why}" data-feat-crm="${c.feat.crm}"
+          ${c.feat.edge?`data-feat-edge="${c.feat.edge}"`:''}>What's in it?</button>
+      </div>`;
+    // clicking the card body (not the buttons) opens the mockup
+    card.addEventListener('click',e=>{ if(!e.target.closest('a,button')) location.href=c.href; });
+    wrap.appendChild(card);
+  });
+};
+</script>
+</body>
+</html>

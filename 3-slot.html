@@ -1,0 +1,554 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0"><title>Add / Edit Slot — Ahmed Hassan Academy</title><link rel="stylesheet" href="shared.css"></head>
+<body data-page="slot" data-title="Add / Edit a Slot" data-sub="The data model — one typed hour-slot, with start/end dates, recurrence and a clash check">
+<div class="shell"><aside class="side" id="side"></aside><main class="main"><header class="topbar" id="topbar"></header><div class="content" id="content"></div></main></div>
+<script src="data.js"></script><script src="app.js"></script>
+<style>
+  /* page-local helpers only — everything structural comes from brand.css / shared.css */
+  .slot-grid{ display:grid; grid-template-columns:1fr 1fr; gap:18px; align-items:start; }
+  @media(max-width:1040px){ .slot-grid{ grid-template-columns:1fr; } }
+
+  /* the little ⓘ next to a label — reuses the brand .feat-dot affordance */
+  .field .lab-row{ display:flex; align-items:center; gap:7px; margin-bottom:6px; }
+  .field .lab-row label{ margin:0; }
+  .field .feat-dot{ cursor:pointer; }
+  .field .feat-dot:hover{ outline:2px dashed var(--gold); outline-offset:2px; }
+
+  /* repeat-after-N number input slides in beside the toggle */
+  .nbox{ display:flex; align-items:center; gap:9px; margin-top:9px; }
+  .nbox label{ margin:0; font-size:11px; font-weight:900; text-transform:uppercase; letter-spacing:.08em; color:var(--faint); }
+  .nbox input{ width:84px; }
+
+  .form-actions{ display:flex; gap:9px; margin-top:6px; padding-top:16px; border-top:1px solid var(--line); }
+  .saved-flash{ margin-top:14px; }
+
+  /* live preview block — mimics .tl-block but standalone (no surrounding .tl-hour) */
+  .preview-block{ position:relative; border-radius:14px; padding:15px 17px; color:#fff;
+    box-shadow:var(--shadow-md); border-left:6px solid rgba(255,255,255,.55); overflow:hidden; }
+  .preview-block.cls{ background:linear-gradient(120deg,var(--navy),var(--navy-light)); }
+  .preview-block.voice{ background:linear-gradient(120deg,#D9920C,var(--gold)); color:#3a2600; border-left-color:rgba(58,38,0,.25); }
+  .preview-block.brk{ background:repeating-linear-gradient(135deg,#EEF1F8,#EEF1F8 9px,#E4E9F6 9px,#E4E9F6 18px);
+    color:var(--muted); box-shadow:var(--shadow-sm); border-left-color:#CBD4EA; }
+  .preview-block.prep{ background:linear-gradient(120deg,#0F5C2C,var(--green-ok)); border-left-color:rgba(255,255,255,.4); }
+  .preview-block .pv-type{ font-size:10.5px; font-weight:900; letter-spacing:.14em; text-transform:uppercase; opacity:.85; }
+  .preview-block .pv-lv{ font-size:19px; font-weight:900; letter-spacing:-.01em; margin-top:3px; }
+  .preview-block .pv-meta{ display:flex; align-items:center; gap:8px; flex-wrap:wrap; margin-top:9px;
+    font-size:12px; font-weight:700; }
+  .preview-block .pv-pill{ background:rgba(255,255,255,.2); padding:3px 9px; border-radius:999px; }
+  .preview-block.brk .pv-pill{ background:rgba(26,47,110,.08); color:var(--muted); }
+  .preview-block .pv-calc{ margin-top:10px; padding-top:9px; border-top:1px solid rgba(255,255,255,.25);
+    font-size:12px; font-weight:700; opacity:.95; }
+  .preview-block.brk .pv-calc{ border-top-color:rgba(26,47,110,.12); }
+
+  /* mini data-model card */
+  .dm-chips{ display:flex; gap:7px; flex-wrap:wrap; margin-top:4px; }
+  .dm-chip{ display:inline-flex; align-items:center; gap:6px; font-family:ui-monospace,SFMono-Regular,Menlo,monospace;
+    font-size:11.5px; font-weight:700; padding:5px 10px; border-radius:9px; background:var(--navy-50);
+    color:var(--navy); border:1px solid var(--navy-100); }
+  .dm-chip b{ color:var(--faint); font-weight:800; }
+  .dm-chip .val{ color:var(--navy); font-weight:800; max-width:170px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+
+  .sect-eyebrow{ margin:0 0 4px; }
+  .pv-stack{ display:flex; flex-direction:column; gap:16px; }
+</style>
+<script>
+window.PAGE_INIT=function(){
+  var content=document.getElementById('content');
+
+  // =========================================================================
+  // option sets
+  // =========================================================================
+  var LEVELS=[
+    'General 1','General 2','General 3','General 4','General 5',
+    'Conversation 1','Conversation 2','Conversation 3','Conversation 4','Conversation 5',
+    'Starter 1','Starter 2','Starter 3'
+  ];
+  var EVENING_HOURS=[17,18,19,20,21,22,23];   // class hours
+  var VOICE_HOUR=16;                          // voice-note slot
+
+  // type seg meta — drives the preview colour + which css class to paint
+  var TYPE_META={
+    'class':{ pvClass:'cls',   label:'Class',      lvWord:'level' },
+    'voice':{ pvClass:'voice', label:'Voice-note', lvWord:'duty'  },
+    'break':{ pvClass:'brk',   label:'Break',      lvWord:''      },
+    'prep' :{ pvClass:'prep',  label:'Prep',       lvWord:''      }
+  };
+
+  // =========================================================================
+  // live state (the slot being authored)
+  // =========================================================================
+  var teamKey='semi';
+  var state={
+    t:    TEAMS.semi.teachers[0],          // full name, matches slots[].t
+    code: 'Jul_6_Sun_7pm_General2_SP',
+    level:'General 2',
+    type: 'class',
+    day:  'Sun- Wed',
+    h:    19,
+    start:'2026-06-25',
+    end:  '2026-07-20',
+    repeat:'weekly',                       // 'weekly' | 'count'
+    n:    8,
+    brand:'Ahmed Hassan',
+    age:  'Adult'
+  };
+
+  // =========================================================================
+  // LAYOUT
+  // =========================================================================
+  var grid=document.createElement('div');
+  grid.className='slot-grid';
+  grid.innerHTML='<div id="formCol"></div><div id="prevCol" class="pv-stack"></div>';
+  content.appendChild(grid);
+
+  // -------- helpers --------
+  function teamSegHtml(){
+    return '<div class="seg" id="teamSeg" style="margin-bottom:10px">'+
+      '<button data-team="semi">Semi-Private</button>'+
+      '<button data-team="private">Private</button>'+
+      '<button data-team="morning">Morning</button>'+
+    '</div>';
+  }
+  function teacherOptionsHtml(){
+    return TEAMS[teamKey].teachers.map(function(full){
+      var sel = full===state.t ? ' selected' : '';
+      return '<option value="'+full+'"'+sel+'>'+tname(full)+'</option>';
+    }).join('');
+  }
+  function levelOptionsHtml(){
+    return LEVELS.map(function(l){
+      return '<option value="'+l+'"'+(l===state.level?' selected':'')+'>'+l+'</option>';
+    }).join('');
+  }
+  function hourOptionsHtml(){
+    var out=EVENING_HOURS.map(function(h){
+      return '<option value="'+h+'"'+(h===state.h?' selected':'')+'>'+HLAB[h]+'</option>';
+    });
+    out.push('<option value="'+VOICE_HOUR+'"'+(state.h===VOICE_HOUR?' selected':'')+'>'+HLAB[VOICE_HOUR]+' (voice)</option>');
+    return out.join('');
+  }
+  // small ⓘ dot with a feature payload
+  function dot(d){
+    return '<span class="feat-dot" '+
+      'data-feat-eb="'+(d.eb||'Data model')+'" '+
+      'data-feat-title="'+d.title+'" '+
+      'data-feat-what="'+d.what+'" '+
+      'data-feat-why="'+d.why+'"'+
+      (d.crm?' data-feat-crm="'+d.crm+'"':'')+
+      (d.edge?' data-feat-edge="'+d.edge+'"':'')+
+    '>i</span>';
+  }
+
+  // =========================================================================
+  // THE FORM
+  // =========================================================================
+  function buildForm(){
+    var card=document.createElement('div');
+    card.className='card pad';
+    card.innerHTML=
+      '<div class="card-h"><span class="feat-dot">i</span>'+
+        '<span class="t">New slot</span>'+
+        '<span class="sub">one typed hour-slot</span></div>'+
+
+      // ---- Teacher (with team switch above) ----
+      '<div class="field">'+
+        '<div class="lab-row"><label>Teacher</label>'+
+          dot({title:'Teacher = the owner of the slot',
+            what:'Each slot belongs to exactly one teacher, stored as the full name string (e.g. “'+state.t+'”) so it joins cleanly to the roster. The display strips the team suffix with tname().',
+            why:'Everything — the day timeline, the occupancy grid, the workload bars — keys off this one field. One slot, one teacher, no ambiguity.',
+            crm:'OpenEduCat and Teachworks both make faculty a required foreign key on the session; a session with no teacher cannot exist.'})+
+        '</div>'+
+        teamSegHtml()+
+        '<select id="fTeacher">'+teacherOptionsHtml()+'</select>'+
+      '</div>'+
+
+      // ---- Group code ----
+      '<div class="field">'+
+        '<div class="lab-row"><label>Group code</label>'+
+          dot({title:'Group code = the cohort label',
+            what:'A free-text code like “Jul_6_Sun_7pm_General2_SP” that encodes month, day, hour, level and team. It is just a human label on top of the structured columns.',
+            why:'Front-desk recognise groups by this code on the spreadsheet today. Keeping it lets staff cross-check, while the real logic runs on the typed fields.',
+            crm:'Teachworks calls this the class name; OpenEduCat the batch code. A readable label always sits beside the structured id.'})+
+        '</div>'+
+        '<input type="text" id="fCode" value="'+state.code+'">'+
+      '</div>'+
+
+      // ---- Level ----
+      '<div class="field">'+
+        '<div class="lab-row"><label>Level</label>'+
+          dot({title:'Level = which curriculum',
+            what:'A pick-list (General 1–5, Conversation 1–5, Starter 1–3) instead of free text, so the level is a clean category, not a typo-prone string.',
+            why:'Reports group by level — “how many General 3 groups run at 7 PM” only works if the level is a controlled value.',
+            crm:'Every CRM here stores the course/level as a lookup, never as raw text, so dashboards can roll up by it.'})+
+        '</div>'+
+        '<select id="fLevel">'+levelOptionsHtml()+'</select>'+
+      '</div>'+
+
+      // ---- TYPE (the key research idea) ----
+      '<div class="field">'+
+        '<div class="lab-row"><label>Type</label>'+
+          dot({eb:'The key research insight',
+            title:'Typed slots — the heart of the model',
+            what:'Every hour is given a type: Class, Voice-note, Break or Prep. Non-teaching time is a real, typed slot — never a blank gap.',
+            why:'If a break or voice-note hour were left empty it would read as free capacity and someone would book a class over it. Typing it protects the hour and tells the truth about the day.',
+            crm:'This is Arbor’s universal trick: model breaks, prep (PPA) and cover/duties as their own slot types so busy-but-not-teaching never looks free.',
+            edge:'Your voice-note row is exactly this pattern, applied to your academy’s real 4–5 PM voice-note workflow — most CRMs don’t ship that type out of the box.'})+
+        '</div>'+
+        '<div class="seg types" id="typeSeg">'+
+          '<button data-t="class">Class</button>'+
+          '<button data-t="voice">Voice-note</button>'+
+          '<button data-t="break">Break</button>'+
+          '<button data-t="prep">Prep</button>'+
+        '</div>'+
+      '</div>'+
+
+      // ---- Day-pair ----
+      '<div class="field">'+
+        '<div class="lab-row"><label>Day-pair</label>'+
+          dot({title:'Day-pair, not a single day',
+            what:'Groups meet twice a week on a fixed pair (Sat/Tue, Sun/Wed, Mon/Thu). One slot stands for both meetings of that pair.',
+            why:'It matches how you actually schedule — students enrol on a pair, not a single weekday. One row covers both days, halving the data.',
+            crm:'Teachworks and OpenEduCat both let a recurring session carry a multi-day weekly pattern rather than forcing one row per weekday.'})+
+        '</div>'+
+        '<div class="seg" id="daySeg"></div>'+
+      '</div>'+
+
+      // ---- Hour ----
+      '<div class="field">'+
+        '<div class="lab-row"><label>Hour</label>'+
+          dot({title:'Hour = the time-slot key',
+            what:'A single integer hour (16 for the voice-note slot, 17–23 for evening classes) shown via HLAB. One slot occupies exactly one hour.',
+            why:'The whole occupancy grid is teachers × hours. Storing one integer per slot makes “is this teacher free at 7 PM?” a one-line lookup.',
+            crm:'Arbor’s Free Staff Finder and every timetable view assume a discrete period key — the hour is that key here.'})+
+        '</div>'+
+        '<select id="fHour">'+hourOptionsHtml()+'</select>'+
+      '</div>'+
+
+      // ---- Start date ----
+      '<div class="field">'+
+        '<div class="lab-row"><label>Start date</label>'+
+          dot({title:'Start date = when the cohort begins',
+            what:'The first calendar date this group runs. Combined with the day-pair it anchors every weekly session.',
+            why:'Without a start date you cannot count sessions, show “session #3”, or know if a group has even begun yet.',
+            crm:'OpenEduCat’s “Generate Sessions” needs a start date to lay the first session down; everything recurs from it.'})+
+        '</div>'+
+        '<input type="date" id="fStart" value="'+state.start+'">'+
+      '</div>'+
+
+      // ---- End date ----
+      '<div class="field">'+
+        '<div class="lab-row"><label>End date</label>'+
+          dot({eb:'Your edge',
+            title:'End date = when the group graduates',
+            what:'The last date this group runs. The gap between start and end (over the weekly pattern) is the number of sessions.',
+            why:'The end date is what powers your “ending soon” colours and the graduation wave — you see a group winding down before its hour empties.',
+            crm:'Most CRMs store an end date but few surface it as an alert; freed time just appears as a gap.',
+            edge:'Driving “ending soon” + re-fill from this one field is the part of your tool that beats Teachworks / Arbor / OpenEduCat.'})+
+        '</div>'+
+        '<input type="date" id="fEnd" value="'+state.end+'">'+
+      '</div>'+
+
+      // ---- Repeat ----
+      '<div class="field">'+
+        '<div class="lab-row"><label>Repeat</label>'+
+          dot({title:'Recurrence from cohort dates',
+            what:'Choose “Weekly until end date” (recur on the day-pair until the end date) or “After N sessions” (stop after a fixed count). The end date or N drives how many hours get generated.',
+            why:'You enter the cohort once; the weekly hours between start and end are generated for you — no typing 8 separate rows.',
+            crm:'OpenEduCat’s “Generate Sessions” and Teachworks’ “repeat until” both expand one cohort definition into the individual weekly sessions.'})+
+        '</div>'+
+        '<div class="seg" id="repeatSeg">'+
+          '<button data-r="weekly">Weekly until end date</button>'+
+          '<button data-r="count">After N sessions</button>'+
+        '</div>'+
+        '<div class="nbox" id="nbox" style="display:none">'+
+          '<label for="fN">Sessions</label>'+
+          '<input type="number" id="fN" min="1" max="60" value="'+state.n+'">'+
+        '</div>'+
+      '</div>'+
+
+      // ---- Brand + Age (extra spreadsheet columns) ----
+      '<div class="field">'+
+        '<div class="lab-row"><label>Brand &amp; age band</label>'+
+          dot({title:'Extra columns from your spreadsheet',
+            what:'Brand (Ahmed Hassan / One80 English) and age band (Adult / Kids) ride along on every slot as plain category columns.',
+            why:'They let one schedule serve two brands and split adult vs kids reporting without a second system.',
+            crm:'CRMs call these custom fields / tags — extra typed columns on the session that filter and group reports.'})+
+        '</div>'+
+        '<div class="row" style="gap:10px">'+
+          '<select id="fBrand" style="flex:1">'+
+            '<option'+(state.brand==='Ahmed Hassan'?' selected':'')+'>Ahmed Hassan</option>'+
+            '<option'+(state.brand==='One80 English'?' selected':'')+'>One80 English</option>'+
+          '</select>'+
+          '<select id="fAge" style="flex:1">'+
+            '<option'+(state.age==='Adult'?' selected':'')+'>Adult</option>'+
+            '<option'+(state.age==='Kids'?' selected':'')+'>Kids</option>'+
+          '</select>'+
+        '</div>'+
+      '</div>'+
+
+      // ---- actions ----
+      '<div class="form-actions">'+
+        '<button class="btn primary" id="saveBtn">💾 Save slot</button>'+
+        '<button class="btn ghost" id="cancelBtn">Cancel</button>'+
+      '</div>'+
+      '<div id="savedFlash" class="saved-flash"></div>';
+
+    document.getElementById('formCol').appendChild(card);
+  }
+
+  // =========================================================================
+  // recurrence maths
+  // =========================================================================
+  function weeksBetween(){
+    var dd=dayDiff(state.start,state.end);
+    if(isNaN(dd)||dd<0) return 0;
+    return Math.floor(dd/7)+1;   // inclusive of the start week
+  }
+  function sessionCount(){
+    // a day-pair meets twice a week
+    if(state.repeat==='count') return Math.max(1, state.n|0);
+    return weeksBetween()*2;
+  }
+
+  // =========================================================================
+  // CLASH CHECK — any CLASS slot for same teacher + day + hour
+  // =========================================================================
+  function findClash(){
+    var pool=(TEAMS[teamKey].slots||[]);
+    return pool.find(function(s){
+      return s.type==='class' && s.t===state.t && s.day===state.day && s.h===state.h;
+    }) || null;
+  }
+
+  // =========================================================================
+  // RIGHT COLUMN — preview + clash + data model
+  // =========================================================================
+  function buildPreviewShell(){
+    var col=document.getElementById('prevCol');
+
+    // preview card
+    var pCard=document.createElement('div');
+    pCard.className='card pad';
+    pCard.innerHTML=
+      '<div class="card-h"><span class="t">Live preview</span>'+
+        '<span class="sub">updates as you type</span></div>'+
+      '<div id="previewHost"></div>'+
+      '<div id="clashHost" style="margin-top:14px"></div>';
+    col.appendChild(pCard);
+
+    // data-model mini card
+    var dCard=document.createElement('div');
+    dCard.className='card pad';
+    dCard.style.cursor='pointer';
+    dCard.setAttribute('data-feat-eb','The universal model');
+    dCard.setAttribute('data-feat-title','One row in the slots table');
+    dCard.setAttribute('data-feat-what','Saving this form inserts ONE row: { teacher, group, day, hour, type, level, start, end, brand, age, n }. That single typed row is the entire data model behind every screen in this feature.');
+    dCard.setAttribute('data-feat-why','Keeping one flat slot row — not a tangle of separate tables — is why the day view, the grid, the workload bars and the ending-soon wave can all read from the same place.');
+    dCard.setAttribute('data-feat-crm','Arbor, OpenEduCat, Teachworks, Teach ’n Go and TutorBird all store a session/slot as exactly this shape: who + what + when + a date range. Your build is that proven model, nothing exotic.');
+    dCard.innerHTML=
+      '<div class="card-h"><span class="feat-dot">i</span>'+
+        '<span class="t">Data model</span>'+
+        '<span class="sub">what one row stores</span></div>'+
+      '<div class="eyebrow sect-eyebrow">slots table · 1 row</div>'+
+      '<div class="dm-chips" id="dmChips"></div>';
+    col.appendChild(dCard);
+  }
+
+  function renderPreview(){
+    var meta=TYPE_META[state.type];
+    var host=document.getElementById('previewHost');
+    var lvLine;
+    if(state.type==='class'){ lvLine=state.level; }
+    else if(state.type==='voice'){ lvLine='Voice-note duty'; }
+    else if(state.type==='break'){ lvLine='Break'; }
+    else { lvLine='Prep / planning'; }
+
+    // recurrence calc line
+    var calc;
+    if(state.type==='class'){
+      if(state.repeat==='count'){
+        calc='🔁 '+sessionCount()+' sessions · ends '+fmt(D(state.end));
+      } else {
+        var wk=weeksBetween();
+        calc='🔁 '+wk+' week'+(wk===1?'':'s')+' · '+sessionCount()+' sessions · ends '+fmt(D(state.end));
+      }
+    } else {
+      calc='⏺ Recurring every '+DAYLAB[state.day]+' — non-teaching slot';
+    }
+
+    host.innerHTML=
+      '<div class="preview-block '+meta.pvClass+'">'+
+        '<div class="pv-type">'+(state.type==='voice'?'🎙 ':'')+meta.label+'</div>'+
+        '<div class="pv-lv">'+lvLine+'</div>'+
+        '<div class="pv-meta">'+
+          '<span class="pv-pill">'+DAYLAB[state.day]+'</span>'+
+          '<span class="pv-pill">'+HLAB[state.h]+'</span>'+
+          (state.type==='class'?'<span class="pv-pill">'+state.brand+' · '+state.age+'</span>':'')+
+        '</div>'+
+        '<div class="pv-calc">'+calc+'</div>'+
+      '</div>';
+  }
+
+  function renderClash(){
+    var host=document.getElementById('clashHost');
+    var clash=findClash();
+    if(clash){
+      host.innerHTML=
+        '<div class="banner warn" '+
+          'data-feat-eb="Double-booking guard" data-feat-title="Clash check — teacher already booked" '+
+          'data-feat-what="Before saving we scan existing slots for the same teacher on the same day-pair at the same hour. '+tname(state.t)+' already teaches '+(clash.level||'a class')+' at '+HLAB[state.h]+' on '+DAYLAB[state.day]+'." '+
+          'data-feat-why="A teacher cannot be in two classes at once. Catching it at entry stops an impossible timetable before it reaches the grid." '+
+          'data-feat-crm="OpenEduCat blocks a faculty member being booked twice at the same time as a hard rule — the session simply won’t save.">'+
+          '<span>⚠</span><div>Clash: '+tname(state.t)+' already teaches '+(clash.level||'a class')+' at '+HLAB[state.h]+' on '+DAYLAB[state.day]+'.</div>'+
+        '</div>';
+    } else {
+      host.innerHTML=
+        '<div class="banner ok" '+
+          'data-feat-eb="Double-booking guard" data-feat-title="Clash check — teacher is free" '+
+          'data-feat-what="We scanned every existing slot for this teacher on this day-pair and hour. '+tname(state.t)+' has nothing booked at '+HLAB[state.h]+' on '+DAYLAB[state.day]+', so this slot is safe to save." '+
+          'data-feat-why="Confirming the hour is free turns the form into a guided action: you only commit slots that can actually exist." '+
+          'data-feat-crm="OpenEduCat runs the same constraint server-side; here it runs live as you change teacher, day or hour.">'+
+          '<span>✓</span><div>No clash — '+tname(state.t)+' is free at '+HLAB[state.h]+' on '+DAYLAB[state.day]+'.</div>'+
+        '</div>';
+    }
+  }
+
+  function renderDataModel(){
+    var fields=[
+      ['teacher', tname(state.t)],
+      ['group',   state.code],
+      ['day',     state.day],
+      ['hour',    HLAB[state.h]],
+      ['type',    state.type],
+      ['level',   state.type==='class'?state.level:'—'],
+      ['start',   state.type==='class'?fmt(D(state.start)):'—'],
+      ['end',     state.type==='class'?fmt(D(state.end)):'—'],
+      ['brand',   state.brand],
+      ['age',     state.age]
+    ];
+    var html=fields.map(function(f){
+      return '<span class="dm-chip"><b>'+f[0]+'</b><span class="val">'+f[1]+'</span></span>';
+    }).join('');
+    document.getElementById('dmChips').innerHTML=html;
+  }
+
+  // =========================================================================
+  // single reactive update()
+  // =========================================================================
+  function update(){
+    renderPreview();
+    renderClash();
+    renderDataModel();
+  }
+
+  // =========================================================================
+  // first paint
+  // =========================================================================
+  buildForm();
+  buildPreviewShell();
+
+  // ---- populate the day-pair seg ----
+  var daySeg=document.getElementById('daySeg');
+  DAYS.forEach(function(d){
+    var b=document.createElement('button');
+    b.textContent=DAYLAB[d];
+    b.setAttribute('data-day',d);
+    if(d===state.day) b.classList.add('on');
+    daySeg.appendChild(b);
+  });
+
+  // ---- paint type seg initial ----
+  function paintTypeSeg(){
+    document.querySelectorAll('#typeSeg button').forEach(function(b){
+      b.classList.toggle('on', b.getAttribute('data-t')===state.type);
+    });
+  }
+  function paintRepeatSeg(){
+    document.querySelectorAll('#repeatSeg button').forEach(function(b){
+      b.classList.toggle('on', b.getAttribute('data-r')===state.repeat);
+    });
+    document.getElementById('nbox').style.display = state.repeat==='count' ? 'flex' : 'none';
+  }
+  function paintTeamSeg(){
+    document.querySelectorAll('#teamSeg button').forEach(function(b){
+      b.classList.toggle('on', b.getAttribute('data-team')===teamKey);
+    });
+  }
+
+  paintTypeSeg();
+  paintRepeatSeg();
+  paintTeamSeg();
+
+  // =========================================================================
+  // WIRING — all inputs feed the one update()
+  // =========================================================================
+  // team switch -> repopulate teacher select, reset to first teacher
+  document.getElementById('teamSeg').addEventListener('click',function(e){
+    var b=e.target.closest('button[data-team]'); if(!b) return;
+    teamKey=b.getAttribute('data-team');
+    state.t=TEAMS[teamKey].teachers[0];
+    document.getElementById('fTeacher').innerHTML=teacherOptionsHtml();
+    paintTeamSeg();
+    update();
+  });
+
+  document.getElementById('fTeacher').addEventListener('change',function(e){ state.t=e.target.value; update(); });
+  document.getElementById('fCode').addEventListener('input',function(e){ state.code=e.target.value; update(); });
+  document.getElementById('fLevel').addEventListener('change',function(e){ state.level=e.target.value; update(); });
+  document.getElementById('fHour').addEventListener('change',function(e){ state.h=Number(e.target.value); update(); });
+  document.getElementById('fStart').addEventListener('change',function(e){ state.start=e.target.value; update(); });
+  document.getElementById('fEnd').addEventListener('change',function(e){ state.end=e.target.value; update(); });
+  document.getElementById('fN').addEventListener('input',function(e){ state.n=Number(e.target.value)||1; update(); });
+  document.getElementById('fBrand').addEventListener('change',function(e){ state.brand=e.target.value; update(); });
+  document.getElementById('fAge').addEventListener('change',function(e){ state.age=e.target.value; update(); });
+
+  // type seg
+  document.getElementById('typeSeg').addEventListener('click',function(e){
+    var b=e.target.closest('button[data-t]'); if(!b) return;
+    state.type=b.getAttribute('data-t');
+    paintTypeSeg();
+    update();
+  });
+
+  // day-pair seg
+  daySeg.addEventListener('click',function(e){
+    var b=e.target.closest('button[data-day]'); if(!b) return;
+    state.day=b.getAttribute('data-day');
+    daySeg.querySelectorAll('button').forEach(function(x){ x.classList.remove('on'); });
+    b.classList.add('on');
+    update();
+  });
+
+  // repeat seg
+  document.getElementById('repeatSeg').addEventListener('click',function(e){
+    var b=e.target.closest('button[data-r]'); if(!b) return;
+    state.repeat=b.getAttribute('data-r');
+    paintRepeatSeg();
+    update();
+  });
+
+  // ---- save (mock) ----
+  document.getElementById('saveBtn').addEventListener('click',function(){
+    var rows = state.type==='class' ? sessionCount() : '∞';
+    showFeature({
+      eb:'Save · the data model',
+      title:'This inserts ONE row into slots',
+      what:'Save writes a single typed row: { teacher:"'+tname(state.t)+'", group:"'+state.code+'", day:"'+state.day+'", hour:'+state.h+', type:"'+state.type+'", level:"'+state.level+'", start:"'+state.start+'", end:"'+state.end+'", brand:"'+state.brand+'", age:"'+state.age+'" }. The weekly recurrence ('+rows+' session'+(rows===1?'':'s')+') is generated from that one row, not stored as many.',
+      why:'Storing one slot definition — not one row per session — keeps the table small and lets every other screen (day, grid, workload, ending-soon) read from the same single source of truth.',
+      crm:'This is the recommended model from the research: Arbor, OpenEduCat and Teachworks all persist the cohort once (who + what + when + a date range) and expand sessions on the fly.'
+    });
+    // flash a saved banner
+    var flash=document.getElementById('savedFlash');
+    flash.innerHTML='<div class="banner ok"><span>💾</span><div>Saved (mock) — 1 slot row written for '+tname(state.t)+' · '+state.level+' · '+HLAB[state.h]+' on '+DAYLAB[state.day]+'.</div></div>';
+  });
+
+  // ---- cancel (mock) ----
+  document.getElementById('cancelBtn').addEventListener('click',function(){
+    document.getElementById('savedFlash').innerHTML=
+      '<div class="banner warn"><span>↩</span><div>Cancelled (mock) — nothing was written.</div></div>';
+  });
+
+  // first reactive paint
+  update();
+};
+</script>
+</body></html>

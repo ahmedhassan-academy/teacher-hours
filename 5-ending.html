@@ -1,0 +1,362 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0"><title>Ending Soon — Ahmed Hassan Academy</title><link rel="stylesheet" href="shared.css">
+<style>
+  /* page-local helpers only — everything heavy comes from shared.css/brand.css */
+  .ending-grid{ display:grid; gap:18px; }
+  .code-short{ font-size:11.5px; color:var(--faint); font-weight:700; margin-top:1px; }
+  .alertrow .who{ font-weight:800; color:var(--navy); font-size:13.5px; }
+  .freebar{ flex:1; height:14px; background:var(--row-light); border-radius:999px; position:relative; overflow:hidden; min-width:60px; }
+  .freebar > i{ position:absolute; left:0; top:0; bottom:0; border-radius:999px; background:linear-gradient(90deg,var(--navy-light),var(--navy)); }
+  .freebar > i.soon{ background:linear-gradient(90deg,#C2161D,var(--brand-red)); }
+  .freebar > i.warn{ background:linear-gradient(90deg,#D9920C,var(--gold)); }
+  .freerow{ display:flex; align-items:center; gap:12px; padding:10px 0; border-bottom:1px solid var(--line); cursor:pointer; }
+  .freerow:last-child{ border-bottom:none; }
+  .freerow:hover{ background:var(--navy-50); border-radius:10px; }
+  .freerow .nm{ width:148px; font-weight:800; font-size:13px; color:var(--navy); flex-shrink:0; }
+  .freerow .when{ width:150px; text-align:right; font-size:12px; font-weight:800; color:var(--muted); flex-shrink:0; }
+  .edge-card{ background:linear-gradient(135deg,var(--gold-50),#fff 70%); border:1px solid var(--gold-100); border-left:5px solid var(--gold); }
+  .edge-card .eb-edge{ font-size:10.5px; font-weight:900; letter-spacing:.16em; text-transform:uppercase; color:#9A6700; }
+  .wave-wrap{ overflow-x:auto; }
+  .wave-inner{ min-width:560px; }
+  .sec-h{ display:flex; align-items:center; gap:10px; margin-bottom:14px; flex-wrap:wrap; }
+  .sec-h .t{ font-weight:900; color:var(--navy); font-size:16px; letter-spacing:-.01em; }
+  .sec-h .sub{ font-size:12px; color:var(--faint); font-weight:700; }
+  .count-chip{ font-size:11px; font-weight:900; padding:2px 9px; border-radius:999px; background:var(--red-50); color:var(--brand-red); }
+  .count-chip.calm{ background:var(--navy-50); color:var(--navy); }
+</style>
+</head>
+<body data-page="ending" data-title="Ending Soon / Graduation" data-sub="When groups finish, when teachers free up, and how to re-fill the slot — your edge over other CRMs">
+<div class="shell"><aside class="side" id="side"></aside><main class="main"><header class="topbar" id="topbar"></header><div class="content" id="content"></div></main></div>
+<script src="data.js"></script><script src="app.js"></script>
+<script>
+window.PAGE_INIT=function(){
+  var TEAM='all';
+  var TKEYS=['semi','private','morning'];
+
+  /* ---------- data helpers ---------- */
+  // class slots for the chosen team selection
+  function classSlots(){
+    var keys = TEAM==='all' ? TKEYS : [TEAM];
+    var out=[];
+    keys.forEach(function(k){
+      var t=window.TEAMS[k]; if(!t) return;
+      t.slots.forEach(function(s){ if(s.type==='class') out.push(s); });
+    });
+    return out;
+  }
+  // distinct teacher display-names (de-duped by tname) for the selection
+  function teacherKeys(){
+    var keys = TEAM==='all' ? TKEYS : [TEAM];
+    var seen={}, out=[];
+    keys.forEach(function(k){
+      var t=window.TEAMS[k]; if(!t) return;
+      (t.teachers||[]).forEach(function(full){
+        var nm=tname(full);
+        if(!seen[nm]){ seen[nm]=true; out.push(nm); }
+      });
+    });
+    // also catch any teacher that appears only in slots
+    classSlots().forEach(function(s){
+      var nm=tname(s.t);
+      if(!seen[nm]){ seen[nm]=true; out.push(nm); }
+    });
+    return out;
+  }
+  // group class slots into "group ends" (one entry per group code) so a 2-day/week
+  // group counts once toward the graduation wave & alert list
+  function groupEnds(){
+    var slots=classSlots(), map={}, out=[];
+    slots.forEach(function(s){
+      var key=s.t+'|'+s.code+'|'+s.end+'|'+s.h+'|'+s.day;
+      if(map[key]) return;
+      map[key]=true;
+      out.push(s);
+    });
+    return out;
+  }
+  function shortCode(code){
+    if(!code) return '';
+    return code.replace(/\s*#\d+\s*$/,'').replace(/_/g,' ').replace(/\.\.\.$/,'').trim();
+  }
+
+  /* ---------- render ---------- */
+  function render(){
+    var content=document.getElementById('content');
+    var groups=groupEnds();
+
+    // --- buckets by days-to-end ---
+    var thisWeek=[], twoWeek=[];
+    groups.forEach(function(g){
+      var dd=dayDiff(window.TODAY,g.end);
+      if(dd>=0 && dd<=7) thisWeek.push(g);
+      if(dd>=0 && dd<=14) twoWeek.push(g);
+    });
+    thisWeek.sort(function(a,b){ return D(a.end)-D(b.end); });
+
+    // --- teachers freeing up: last class end per teacher ---
+    var lastEnd={};
+    classSlots().forEach(function(s){
+      var nm=tname(s.t);
+      if(!lastEnd[nm] || D(s.end) > D(lastEnd[nm])) lastEnd[nm]=s.end;
+    });
+    var freeing=teacherKeys().filter(function(nm){ return lastEnd[nm]; }).map(function(nm){
+      return { nm:nm, end:lastEnd[nm], dd:dayDiff(window.TODAY,lastEnd[nm]) };
+    });
+    // teachers whose LAST end falls inside this month (June 25 -> June 30)
+    var monthEnd='2026-06-30';
+    var freeingThisMonth=freeing.filter(function(f){ return f.dd>=0 && D(f.end)<=D(monthEnd); }).length;
+    freeing.sort(function(a,b){ return D(a.end)-D(b.end); });
+    var maxFreeDd = freeing.reduce(function(m,f){ return Math.max(m, Math.max(f.dd,1)); }, 1);
+
+    // --- free hours opening this week (one per ending group's hour-slot) ---
+    var freeHoursWeek = thisWeek.length;
+
+    /* ============ KPI ROW ============ */
+    var kpiHTML =
+      kpi('accent-red','🏁', thisWeek.length, 'Ending this week', '0–7 days to finish',
+          {eb:'KPI',title:'Groups ending this week',
+           what:'Counts every class group that finishes within the next 7 days for the selected team(s). Each one is a teaching hour that is about to free up.',
+           why:'This is your earliest warning. Act now and the freed hour never shows up as lost revenue.',
+           crm:'Mainstream CRMs (Teachworks, Arbor, TutorBird) don\'t flag groups by how close they are to ending — the group just disappears off the calendar on its last day.',
+           edge:'Almost no CRM surfaces an "ending this week" number at all. Having it on a tile is already ahead of the market.'}) +
+      kpi('accent-gold','📅', twoWeek.length, 'Ending in 2 weeks', '0–14 days to finish',
+          {eb:'KPI',title:'Groups ending in 2 weeks',
+           what:'A wider window — every group finishing within 14 days. Gives you a planning horizon, not just a fire-drill.',
+           why:'Two weeks is enough lead time to line up a waitlisted group or open enrolment for a fresh cohort before the slot empties.',
+           crm:'CRMs let you filter a list by end-date if you build the report yourself, but none push a forward 2-week "graduation" count to you.',
+           edge:'A built-in forward look at who graduates soon is exactly the proactive view rival tools lack.'}) +
+      kpi('accent-navy','🧑‍🏫', freeingThisMonth, 'Teachers freeing up', 'last group ends this month',
+          {eb:'KPI',title:'Teachers freeing up this month',
+           what:'Counts teachers whose LAST remaining class group finishes before the end of this month — i.e. they are about to have open capacity.',
+           why:'Tells you who you can give new groups to (or who needs re-filling) before they sit idle on payroll.',
+           crm:'No common CRM computes "this teacher\'s very last group ends on X, so they free up then". You\'d build it by hand from a sessions export.',
+           edge:'Turning end-dates into a "who frees up when" signal is a genuine edge over Teachworks / Arbor.'}) +
+      kpi('accent-green','⏳', freeHoursWeek, 'Free hours opening', 'this week, ready to re-fill',
+          {eb:'KPI',title:'Free hours opening this week',
+           what:'The number of weekly teaching hours that open up as this week\'s groups finish — each is a sellable slot.',
+           why:'Treat each freed hour as inventory. Re-fill it with a waitlisted group and you protect paid hours instead of losing them to a gap.',
+           crm:'In other CRMs a finished group simply leaves a blank on the timetable — nothing tells you "you now have N hours to sell".',
+           edge:'Framing freed time as re-fillable inventory, before it empties, is the heart of your advantage.'});
+
+    /* ============ ENDING THIS WEEK list ============ */
+    var weekRows;
+    if(thisWeek.length===0){
+      weekRows = '<div class="banner ok">✅ Nothing ends in the next 7 days for this selection — all groups are running. Check the 2-week count and the wave below to plan ahead.</div>';
+    } else {
+      weekRows = thisWeek.map(function(g){
+        var dd=dayDiff(window.TODAY,g.end);
+        var nm=tname(g.t);
+        var hour=HLAB[g.h]||(g.h+':00');
+        var refillWhat = 'When this group ends, '+nm+'’s '+hour+' on '+ (DAYLAB[g.day]||g.day) +' opens. Suggest moving a waitlisted group or starting a new cohort here.';
+        return ''+
+          '<div class="alertrow soon">'+
+            '<div class="av navy">'+initials(nm)+'</div>'+
+            '<div class="grow">'+
+              '<div class="who">'+esc(g.level)+' · '+esc(nm)+'</div>'+
+              '<div class="code-short">'+esc(shortCode(g.code))+' · '+esc(DAYLAB[g.day]||g.day)+' · '+esc(hour)+'</div>'+
+            '</div>'+
+            '<span class="pill overdue">ends '+esc(fmt(D(g.end)))+' · in '+dd+'d</span>'+
+            '<button class="btn ghost js-refill" '+
+              'data-nm="'+escAttr(nm)+'" data-hour="'+escAttr(hour)+'" data-day="'+escAttr(DAYLAB[g.day]||g.day)+'" '+
+              'data-what="'+escAttr(refillWhat)+'">↻ Re-fill</button>'+
+          '</div>';
+      }).join('');
+    }
+
+    /* ============ GRADUATION WAVE ============ */
+    // map date -> count of group-ends, from TODAY to latest end
+    var dateCount={};
+    var latest=window.TODAY;
+    groups.forEach(function(g){
+      dateCount[g.end]=(dateCount[g.end]||0)+1;
+      if(D(g.end) > D(latest)) latest=g.end;
+    });
+    // build the day axis
+    var days=[]; var span=Math.max(dayDiff(window.TODAY,latest),0);
+    for(var i=0;i<=span;i++){
+      var dt=new Date(D(window.TODAY).getTime()); dt.setDate(dt.getDate()+i);
+      var iso = dt.getFullYear()+'-'+pad(dt.getMonth()+1)+'-'+pad(dt.getDate());
+      days.push({ iso:iso, dt:dt, c:dateCount[iso]||0 });
+    }
+    var maxCount=days.reduce(function(m,d){ return Math.max(m,d.c); },0)||1;
+    var bars=days.map(function(d,idx){
+      var hPct = d.c>0 ? Math.max(d.c/maxCount*100, 8) : 0;
+      var dd=dayDiff(window.TODAY,d.iso);
+      var soon = (dd>=0 && dd<=7) ? ' soon' : '';
+      var fdate = fmt(d.dt);
+      var feat = JSON.stringify({
+        eb:'Graduation wave',
+        title: d.c>0 ? (d.c+' group'+(d.c>1?'s':'')+' end on '+fdate) : ('Nothing ends on '+fdate),
+        what: d.c>0
+          ? (d.c+' class group'+(d.c>1?'s':'')+' finish on '+fdate+' for this selection. That many teaching hours free up that day.')
+          : ('No groups finish on '+fdate+' for this selection — a quiet day on the graduation calendar.'),
+        why:'Seeing the shape of graduations day-by-day lets you spread re-enrolment and avoid a wall of empty hours all landing at once.',
+        crm:'Teachworks and Arbor draw lessons on a calendar but never aggregate end-dates into a forward "who graduates when" histogram.',
+        edge:'This graduation-wave view simply doesn’t exist in Teachworks or Arbor — it’s a planning lens they can’t give you.'
+      });
+      return '<div class="bar'+soon+'" style="height:'+hPct+'%" data-feat-json=\''+escAttr(feat)+'\' title="'+escAttr(fdate+' · '+d.c+' ending')+'">'+
+               (d.c>0?'<span class="c">'+d.c+'</span>':'')+
+             '</div>';
+    }).join('');
+    var xlabs=days.map(function(d,idx){
+      var show = (idx % 7 === 0) || idx===days.length-1;
+      return '<span>'+(show?esc(fmt(d.dt)):'')+'</span>';
+    }).join('');
+
+    /* ============ TEACHERS FREEING UP ============ */
+    var freeRows = freeing.length===0
+      ? '<div class="banner ok">No upcoming free-up dates for this selection.</div>'
+      : freeing.map(function(f){
+          var pct=Math.max(Math.min(f.dd/maxFreeDd*100,100),4);
+          var cls = f.dd<=7 ? 'soon' : (f.dd<=14 ? 'warn' : '');
+          var feat=JSON.stringify({
+            eb:'Frees up',
+            title: f.nm+' frees up '+fmt(D(f.end)),
+            what: f.nm+'’s last remaining class group finishes on '+fmt(D(f.end))+' (in '+f.dd+' days). After that their teaching slots are open.',
+            why:'Schedule the next cohort, a private intensive, or a waitlisted group into '+f.nm+'’s freed hours before they sit idle.',
+            crm:'No mainstream CRM tells you "this teacher’s very last group ends on this date" — you’d hand-scan a sessions export to find it.',
+            edge:'Ranking teachers by when they free up is a forward-planning tool Teachworks and Arbor don’t offer.'
+          });
+          return ''+
+            '<div class="freerow" data-feat-json=\''+escAttr(feat)+'\'>'+
+              '<div class="nm">'+esc(f.nm)+'</div>'+
+              '<div class="freebar"><i class="'+cls+'" style="width:'+pct+'%"></i></div>'+
+              '<div class="when">frees up '+esc(fmt(D(f.end)))+' · in '+f.dd+'d</div>'+
+            '</div>';
+        }).join('');
+
+    /* ============ ASSEMBLE ============ */
+    var teamLabel = TEAM==='all' ? 'All teams' : (window.TEAMS[TEAM]?window.TEAMS[TEAM].label:TEAM);
+    content.innerHTML = ''+
+      // team switcher
+      '<div class="card pad" style="margin-bottom:18px;display:flex;gap:14px;align-items:center;flex-wrap:wrap">'+
+        '<div class="grow" style="min-width:200px">'+
+          '<div class="eyebrow">Graduation roadmap</div>'+
+          '<div class="h2" style="margin-top:3px">'+esc(teamLabel)+' · '+groups.length+' active class groups</div>'+
+        '</div>'+
+        '<div class="seg" id="teamseg">'+
+          segBtn('semi','Semi-Private')+segBtn('private','Private')+segBtn('morning','Morning')+segBtn('all','All')+
+        '</div>'+
+      '</div>'+
+
+      // KPI row
+      '<div class="kpis" style="margin-bottom:18px">'+kpiHTML+'</div>'+
+
+      '<div class="ending-grid">'+
+        // ENDING THIS WEEK
+        '<div class="card pad">'+
+          '<div class="sec-h">'+
+            '<span class="t">🏁 Ending this week</span>'+
+            '<span class="count-chip'+(thisWeek.length?'':' calm')+'">'+thisWeek.length+'</span>'+
+            '<span class="sub">groups finishing in the next 7 days — re-fill before they empty</span>'+
+          '</div>'+
+          weekRows+
+        '</div>'+
+
+        // GRADUATION WAVE
+        '<div class="card pad" data-feat-json=\''+escAttr(JSON.stringify({
+          eb:'Graduation wave',
+          title:'Graduation wave',
+          what:'A day-by-day histogram of how many class groups finish, from today out to the last end-date ('+fmt(D(latest))+'). Red bars are groups ending within 7 days.',
+          why:'Spot clusters of graduations early so you can stagger re-enrolment and never face a wall of empty hours on one date.',
+          crm:'Teachworks and Arbor show lessons on a calendar but never roll end-dates up into a forward graduation curve.',
+          edge:'This graduation-wave view is something Teachworks and Arbor simply don’t have — a unique planning lens for your academy.'
+        }))+'\'>'+
+          '<div class="sec-h">'+
+            '<span class="t">🌊 Graduation wave</span>'+
+            '<span class="sub">groups ending per day — today → '+esc(fmt(D(latest)))+' (click a bar)</span>'+
+          '</div>'+
+          '<div class="wave-wrap"><div class="wave-inner">'+
+            '<div class="wave">'+bars+'</div>'+
+            '<div class="wave-x">'+xlabs+'</div>'+
+          '</div></div>'+
+        '</div>'+
+
+        // TEACHERS FREEING UP
+        '<div class="card pad">'+
+          '<div class="sec-h">'+
+            '<span class="t">🧑‍🏫 Teachers freeing up</span>'+
+            '<span class="sub">earliest to free up first — click a teacher to plan their next group</span>'+
+          '</div>'+
+          freeRows+
+        '</div>'+
+
+        // YOUR EDGE callout
+        '<div class="card pad edge-card" data-feat-json=\''+escAttr(JSON.stringify({
+          eb:'Your edge',
+          title:'Ending-soon is your competitive edge',
+          what:'This whole page — ending-this-week alerts, the graduation wave, the "frees up on" ranking and re-fill suggestions — turns end-dates into action.',
+          why:'It lets you act BEFORE a slot empties: re-book a waitlist, open a new cohort, or rebalance a teacher’s load. That protects paid hours.',
+          crm:'We checked Teachworks, Arbor, OpenEduCat, TutorBird and Teach ’n Go: none ship an "ending soon / graduation" view. Finished groups just vanish off the calendar.',
+          edge:'Keep and grow this. It is the clearest place where your tool beats every mainstream CRM — don’t let it get cut.'
+        }))+'\'>'+
+          '<div class="eb-edge">⭐ Your edge over other CRMs</div>'+
+          '<div class="h2" style="margin:6px 0 8px;color:var(--navy)">Ending-soon &amp; graduation — a view the others don’t have</div>'+
+          '<p class="muted" style="font-size:13.5px;line-height:1.55;max-width:680px">'+
+            'We studied Teachworks, Arbor, OpenEduCat, TutorBird and Teach ’n Go. <b>None</b> of them flag groups that are ending, '+
+            'draw a graduation wave, or tell you when a teacher frees up — a finished group simply disappears off the timetable. '+
+            'This page turns every end-date into a chance to re-fill the slot. <b>Keep &amp; grow this — it is your sharpest advantage. Click to see why.</b>'+
+          '</p>'+
+        '</div>'+
+      '</div>';
+
+    /* ---------- wire interactions ---------- */
+    // team segment
+    var seg=document.getElementById('teamseg');
+    seg.addEventListener('click',function(e){
+      var b=e.target.closest('button[data-team]'); if(!b) return;
+      TEAM=b.getAttribute('data-team');
+      render();
+    });
+
+    // re-fill buttons (programmatic showFeature)
+    Array.prototype.forEach.call(content.querySelectorAll('.js-refill'),function(btn){
+      btn.addEventListener('click',function(ev){
+        ev.stopPropagation();
+        window.showFeature({
+          eb:'Re-fill',
+          title:'Re-fill this freed hour',
+          what: btn.getAttribute('data-what'),
+          why:'Act BEFORE the slot empties so you never lose paid hours.',
+          crm:'No mainstream CRM suggests this — they just leave a gap in the calendar.',
+          edge:'This is your advantage: turn an ending group straight into a new booking.'
+        });
+      });
+    });
+
+    // JSON-driven feature elements (wave bars, freerows, cards)
+    Array.prototype.forEach.call(content.querySelectorAll('[data-feat-json]'),function(node){
+      node.style.cursor='pointer';
+      node.addEventListener('click',function(ev){
+        // don't double-fire when a child json element handled it
+        var inner=ev.target.closest('[data-feat-json]');
+        if(inner!==node) return;
+        ev.stopPropagation();
+        try{ window.showFeature(JSON.parse(node.getAttribute('data-feat-json'))); }catch(err){ console.error('feat-json parse',err); }
+      });
+    });
+  }
+
+  /* ---------- small builders ---------- */
+  function kpi(acc,ic,val,label,delta,feat){
+    return '<div class="kpi '+acc+'" data-feat-json=\''+escAttr(JSON.stringify(feat))+'\' style="cursor:pointer">'+
+      '<div class="ic" style="background:var(--navy-50)">'+ic+'</div>'+
+      '<div class="v">'+val+'</div>'+
+      '<div class="l">'+esc(label)+'</div>'+
+      '<div class="delta" style="color:var(--faint)">'+esc(delta)+'</div>'+
+    '</div>';
+  }
+  function segBtn(key,label){
+    return '<button data-team="'+key+'" class="'+(TEAM===key?'on':'')+'">'+esc(label)+'</button>';
+  }
+  function initials(nm){
+    var p=nm.trim().split(/\s+/);
+    return ((p[0]||'')[0]||'')+((p[1]||'')[0]||'');
+  }
+  function pad(n){ return n<10?('0'+n):(''+n); }
+  function esc(s){ return String(s==null?'':s).replace(/[&<>]/g,function(c){ return c==='&'?'&amp;':c==='<'?'&lt;':'&gt;'; }); }
+  function escAttr(s){ return String(s==null?'':s).replace(/&/g,'&amp;').replace(/'/g,'&#39;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }
+
+  render();
+};
+</script>
+</body></html>

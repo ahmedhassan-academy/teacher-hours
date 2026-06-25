@@ -1,0 +1,379 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0"><title>Team Grid — Ahmed Hassan Academy</title><link rel="stylesheet" href="shared.css">
+<style>
+  /* minimal page-specific add-ons; everything else comes from shared.css/brand.css */
+  .ctl-grid{ display:flex; gap:22px; flex-wrap:wrap; align-items:flex-end; }
+  .ctl-grid .grp{ display:flex; flex-direction:column; gap:7px; }
+  .ctl-grid .grp > label{ font-size:11px; font-weight:900; text-transform:uppercase; letter-spacing:.08em; color:var(--faint); }
+  .scrub{ min-width:280px; flex:1; }
+  .scrub input[type=range]{ width:100%; accent-color:var(--navy); cursor:pointer; height:22px; }
+  .scrub .asof{ display:flex; align-items:baseline; gap:9px; }
+  .scrub .asof .h2{ margin:0; }
+  .scrub .asof .rel{ font-size:12px; font-weight:800; color:var(--muted); }
+  .scrub .ends{ display:flex; justify-content:space-between; font-size:10.5px; font-weight:700; color:var(--faint); margin-top:2px; }
+  .kpi.is-click{ cursor:pointer; }
+  .mcell .meta{ font-size:9.5px; font-weight:800; opacity:.75; margin-top:2px; }
+</style>
+</head>
+<body data-page="grid" data-title="Team Occupancy Grid" data-sub="Teachers × hours — colour shows how close each group is to ending; dashed = free">
+<div class="shell"><aside class="side" id="side"></aside><main class="main"><header class="topbar" id="topbar"></header><div class="content" id="content"></div></main></div>
+<script src="data.js"></script><script src="app.js"></script>
+<script>
+window.PAGE_INIT=function(){
+  var content = document.getElementById('content');
+
+  /* ---------- state ---------- */
+  var state = {
+    team: 'semi',
+    day:  'Sun- Wed',
+    asOf: window.TODAY
+  };
+
+  /* ---------- date axis for the scrubber ---------- */
+  // from TODAY to the latest end date across ALL teams' slots
+  function latestEnd(){
+    var max = window.TODAY;
+    Object.keys(window.TEAMS).forEach(function(k){
+      (window.TEAMS[k].slots || []).forEach(function(s){
+        if (s.end && s.end > max) max = s.end;
+      });
+    });
+    return max;
+  }
+  var startISO = window.TODAY;
+  var endISO   = latestEnd();
+  // build inclusive list of ISO dates start..end
+  function buildDates(a, b){
+    var out = [], d = window.D(a), B = window.D(b);
+    while (d <= B){
+      var y = d.getFullYear(),
+          m = String(d.getMonth()+1).padStart(2,'0'),
+          dd = String(d.getDate()).padStart(2,'0');
+      out.push(y+'-'+m+'-'+dd);
+      d = new Date(d.getFullYear(), d.getMonth(), d.getDate()+1);
+    }
+    return out;
+  }
+  var DATES = buildDates(startISO, endISO);
+  function dateIndex(iso){ var i = DATES.indexOf(iso); return i < 0 ? 0 : i; }
+
+  /* ---------- slot lookup: `${t}|${day}|${h}` ---------- */
+  function buildLookup(team){
+    var map = {};
+    (window.TEAMS[team].slots || []).forEach(function(s){
+      map[s.t + '|' + s.day + '|' + s.h] = s;
+    });
+    return map;
+  }
+
+  /* ---------- humanise relative days ---------- */
+  function relLabel(asOf, endISO_){
+    if (!endISO_) return '';
+    var dd = window.dayDiff(asOf, endISO_);
+    if (isNaN(dd)) return '';
+    if (dd < 0)  return 'finished';
+    if (dd === 0) return 'ends today';
+    if (dd === 1) return '1 day left';
+    return dd + ' days left';
+  }
+  function asOfRel(iso){
+    var dd = window.dayDiff(window.TODAY, iso);
+    if (dd === 0) return 'today';
+    if (dd === 1) return '+1 day from today';
+    return '+' + dd + ' days from today';
+  }
+
+  /* ---------- static shell markup (built once) ---------- */
+  content.innerHTML =
+    '<div class="card pad" style="margin-bottom:16px">' +
+      '<div class="ctl-grid">' +
+
+        '<div class="grp">' +
+          '<label>Team</label>' +
+          '<div class="seg" id="segTeam"></div>' +
+        '</div>' +
+
+        '<div class="grp">' +
+          '<label>Day-pair</label>' +
+          '<div class="seg" id="segDay"></div>' +
+        '</div>' +
+
+        '<div class="grp scrub" data-feat ' +
+          'data-feat-eb="Time travel" ' +
+          'data-feat-title="As-of date scrubber" ' +
+          'data-feat-what="Drag the slider to move the whole grid through time, from today out to the last group&#39;s end date. Every cell recolours to show how close that group is to finishing on the date you picked." ' +
+          'data-feat-why="Slide forward a week or two and the cells that turn dashed are the hours that will be FREE by then — so you can pre-sell or pre-book those slots before they empty, instead of finding out the day a group graduates." ' +
+          'data-feat-crm="Most CRMs only show today. Arbor&#39;s timetable and Teachworks&#39; calendar let you page to a future date, but you still read one day at a time — you don&#39;t see capacity opening up as a single moving heat-map." ' +
+          'data-feat-edge="Pairing the &#39;ending-soon&#39; colour scale WITH a future date-scrubber is the part competitors lack: future free capacity becomes visible at a glance.">' +
+          '<label>As-of date — scrub to see future free slots</label>' +
+          '<div class="asof"><span class="h2" id="asofBig">—</span><span class="rel" id="asofRel"></span></div>' +
+          '<input type="range" id="scrub" min="0" max="' + (DATES.length-1) + '" step="1" value="0">' +
+          '<div class="ends"><span>' + window.fmt(window.D(startISO)) + '</span><span>' + window.fmt(window.D(endISO)) + '</span></div>' +
+        '</div>' +
+
+      '</div>' +
+    '</div>' +
+
+    '<div class="kpis" id="kpis" style="margin-bottom:16px"></div>' +
+
+    '<div class="matrix-wrap"><table class="matrix"><thead><tr id="matHead"></tr></thead><tbody id="matBody"></tbody></table></div>' +
+
+    '<div class="legend">' +
+      '<span><i style="background:var(--soon)"></i> Ending ≤ 1 week</span>' +
+      '<span><i style="background:var(--warn)"></i> Ending ≤ 2 weeks</span>' +
+      '<span><i style="background:var(--ok)"></i> Running</span>' +
+      '<span><i style="background:var(--done)"></i> Finished</span>' +
+      '<span><i style="background:var(--gold)"></i> 🎙 Voice note</span>' +
+      '<span><i style="background:#8A93B0"></i> Break</span>' +
+      '<span><i style="border:1.5px dashed var(--t-free);background:#fff"></i> Free / empty</span>' +
+    '</div>';
+
+  /* ---------- build the two segmented toggles ---------- */
+  var segTeam = document.getElementById('segTeam');
+  Object.keys(window.TEAMS).forEach(function(k){
+    var b = document.createElement('button');
+    b.textContent = window.TEAMS[k].label;
+    b.setAttribute('data-team', k);
+    b.className = (k === state.team) ? 'on' : '';
+    b.addEventListener('click', function(){ state.team = k; render(); });
+    segTeam.appendChild(b);
+  });
+
+  var segDay = document.getElementById('segDay');
+  window.DAYS.forEach(function(d){
+    var b = document.createElement('button');
+    b.textContent = window.DAYLAB[d];
+    b.setAttribute('data-day', d);
+    b.className = (d === state.day) ? 'on' : '';
+    b.addEventListener('click', function(){ state.day = d; render(); });
+    segDay.appendChild(b);
+  });
+
+  /* ---------- scrubber ---------- */
+  var scrub = document.getElementById('scrub');
+  scrub.value = dateIndex(state.asOf);
+  scrub.addEventListener('input', function(){
+    state.asOf = DATES[+scrub.value] || window.TODAY;
+    render();
+  });
+
+  /* ---------- KPI builder ---------- */
+  function buildKpis(team, day, asOf){
+    var slots = (window.TEAMS[team].slots || []).filter(function(s){ return s.day === day; });
+    var classes = slots.filter(function(s){ return s.type === 'class'; });
+
+    var endingToday = classes.filter(function(s){ return s.end === asOf; }).length;
+    var endingWk = classes.filter(function(s){
+      var dd = window.dayDiff(asOf, s.end);
+      return !isNaN(dd) && dd >= 0 && dd <= 7;
+    }).length;
+    var running = classes.filter(function(s){
+      return s.start && s.end && s.start <= asOf && asOf <= s.end;
+    }).length;
+
+    // free hours = empty cells in the grid for this team+day
+    var team_ = window.TEAMS[team];
+    var lookup = buildLookup(team);
+    var freeHours = 0, totalCells = team_.teachers.length * team_.hours.length;
+    team_.teachers.forEach(function(t){
+      team_.hours.forEach(function(h){
+        var s = lookup[t + '|' + day + '|' + h];
+        if (!s || s.type === 'free') freeHours++;
+      });
+    });
+
+    var kpis = document.getElementById('kpis');
+    kpis.innerHTML = '';
+    var cards = [
+      { ic:'🏁', v: endingToday, l:'Ending on this date', acc:'accent-red',
+        feat:{ eb:'KPI', title:'Groups ending on the picked date',
+          what:'Counts the classes (for this team & day-pair) whose end date is exactly the date the scrubber is on.',
+          why:'These are the hours that become free the very next session — the prime targets to re-book or re-sell first.',
+          crm:'CRMs show a group&#39;s end date on its record, but rarely roll it up into a live "ending on this day" count tied to a scrubbable date.' } },
+      { ic:'⏳', v: endingWk, l:'Ending within 7 days', acc:'accent-gold',
+        feat:{ eb:'KPI', title:'Ending within a week of the picked date',
+          what:'Classes whose end date falls between the picked date and 7 days after it.',
+          why:'Your early-warning window: enough lead time to line up the next group before the slot empties.',
+          crm:'Arbor / Teachworks can filter courses by end date, but a one-glance "next 7 days" tile that follows the scrubber is the value add here.' } },
+      { ic:'🟢', v: running, l:'Running on this date', acc:'accent-green',
+        feat:{ eb:'KPI', title:'Classes active on the picked date',
+          what:'Classes whose start ≤ picked date ≤ end — i.e. genuinely in session on the date you scrubbed to.',
+          why:'Shows real live load on any date, so you can see how the team thins out as you scrub into the future.',
+          crm:'Standard "active enrolments on date" logic, lifted to the whole team grid.' } },
+      { ic:'⬜', v: freeHours + ' / ' + totalCells, l:'Free hours (empty cells)', acc:'accent-navy',
+        feat:{ eb:'KPI', title:'Free capacity on this team & day',
+          what:'Empty or explicitly-free cells across all teachers for this team and day-pair — out of every possible teacher-hour.',
+          why:'Your sellable / fillable inventory right now. Scrub forward and watch it grow as groups finish.',
+          crm:'This is the heart of Arbor&#39;s "Free Staff Finder" — surfacing who is open at a time so you can fill it.' } }
+    ];
+    cards.forEach(function(c){
+      var d = document.createElement('div');
+      d.className = 'kpi ' + c.acc + ' is-click';
+      d.innerHTML =
+        '<div class="ic" style="background:var(--navy-50)">' + c.ic + '</div>' +
+        '<div class="v">' + c.v + '</div>' +
+        '<div class="l">' + c.l + '</div>';
+      d.addEventListener('click', function(){
+        window.showFeature({ eb:c.feat.eb, title:c.feat.title, what:c.feat.what, why:c.feat.why, crm:c.feat.crm });
+      });
+      kpis.appendChild(d);
+    });
+  }
+
+  /* ---------- matrix builder ---------- */
+  function buildMatrix(team, day, asOf){
+    var team_ = window.TEAMS[team];
+    var lookup = buildLookup(team);
+
+    // header
+    var head = document.getElementById('matHead');
+    var hcells = '<th class="tcol">Teacher</th>';
+    team_.hours.forEach(function(h){ hcells += '<th>' + (window.HLAB[h] || h) + '</th>'; });
+    head.innerHTML = hcells;
+
+    // body
+    var body = document.getElementById('matBody');
+    body.innerHTML = '';
+
+    team_.teachers.forEach(function(t){
+      var tr = document.createElement('tr');
+
+      // last end date for this teacher (on this day-pair), if any
+      var lastEnd = null;
+      team_.hours.forEach(function(h){
+        var s = lookup[t + '|' + day + '|' + h];
+        if (s && s.type === 'class' && s.end && (!lastEnd || s.end > lastEnd)) lastEnd = s.end;
+      });
+      var finTxt = lastEnd ? ('ends ' + window.fmt(window.D(lastEnd))) : 'no class this day-pair';
+
+      var tcol = document.createElement('td');
+      tcol.className = 'tcol';
+      tcol.innerHTML = '<div class="nm">' + window.tname(t) + '</div><div class="fin">' + finTxt + '</div>';
+      tr.appendChild(tcol);
+
+      team_.hours.forEach(function(h){
+        var s = lookup[t + '|' + day + '|' + h];
+        var td = document.createElement('td');
+
+        if (!s || s.type === 'free' || s.type === 'none'){
+          td.className = 'mcell free';
+          td.addEventListener('click', emptyFeature(t, day, h));
+          tr.appendChild(td);
+          return;
+        }
+
+        if (s.type === 'break'){
+          td.className = 'mcell brk';
+          td.innerHTML = '<div class="lv">Break</div>';
+          td.addEventListener('click', breakFeature(t, day, h));
+          tr.appendChild(td);
+          return;
+        }
+
+        if (s.type === 'voice'){
+          td.className = 'mcell voice';
+          td.innerHTML = '<div class="lv">🎙 Voice</div><div class="meta">voice-note duty</div>';
+          td.addEventListener('click', voiceFeature(s, t, day, h));
+          tr.appendChild(td);
+          return;
+        }
+
+        // class
+        var dd = window.dayDiff(asOf, s.end);
+        var bk = window.bucket(dd);          // soon | warn | ok | done | none
+        td.className = 'mcell ' + bk;
+        var nn = (s.n != null) ? ('<div class="nn">#' + s.n + '</div>') : '';
+        td.innerHTML =
+          nn +
+          '<div class="lv">' + (s.level || '') + '</div>' +
+          '<div class="en">' + (s.end ? ('→ ' + window.fmt(window.D(s.end))) : '') + '</div>' +
+          '<div class="meta">' + relLabel(asOf, s.end) + '</div>';
+        td.addEventListener('click', classFeature(s, t, day, h, dd, bk));
+        tr.appendChild(td);
+      });
+
+      body.appendChild(tr);
+    });
+  }
+
+  /* ---------- per-cell feature handlers (capture live group info) ---------- */
+  function classFeature(s, t, day, h, dd, bk){
+    return function(){
+      var whenTxt = (s.start ? window.fmt(window.D(s.start)) : '?') + ' → ' + (s.end ? window.fmt(window.D(s.end)) : '?');
+      var leftTxt;
+      if (isNaN(dd)) leftTxt = 'no end date set';
+      else if (dd < 0) leftTxt = 'already finished (' + Math.abs(dd) + ' days ago, as of this date)';
+      else if (dd === 0) leftTxt = 'ends on the picked date';
+      else leftTxt = dd + ' day' + (dd===1?'':'s') + ' left as of the picked date';
+
+      var whyMap = {
+        soon:'This group graduates within a week of the date you&#39;re viewing — line up its replacement now so the hour doesn&#39;t go empty.',
+        warn:'Two weeks out from finishing — a comfortable window to confirm the next group and keep this teacher-hour earning.',
+        ok:'Running healthily; nothing to do yet, but it tells you this hour is occupied and not sellable.',
+        done:'On the date you scrubbed to, this slot is already free — it is sellable / re-bookable capacity.',
+        none:'No end date on record, so the system can&#39;t warn you when it frees up — worth fixing the data.'
+      };
+      window.showFeature({
+        eb: 'Team ' + window.TEAMS[state.team].label + ' · ' + window.DAYLAB[day] + ' · ' + (window.HLAB[h] || h),
+        title: window.tname(t) + ' — ' + (s.level || 'Class'),
+        what: 'Group code: ' + (s.code || '—') + '. Runs ' + whenTxt + (s.n != null ? (' · session #' + s.n) : '') + '. Days-left colour is computed against the as-of date the scrubber is on (' + window.fmt(window.D(state.asOf)) + ').',
+        why: whyMap[bk] || ('Status: ' + leftTxt + '.'),
+        crm: 'Real CRMs store this exact slot (teacher + group + hour + day + start/end). The extra here is colouring it by closeness-to-end and letting you time-travel the date to preview when it frees up.'
+      });
+    };
+  }
+  function voiceFeature(s, t, day, h){
+    return function(){
+      window.showFeature({
+        eb: 'Team ' + window.TEAMS[state.team].label + ' · ' + window.DAYLAB[day] + ' · ' + (window.HLAB[h] || h),
+        title: window.tname(t) + ' — Voice-note duty',
+        what: 'This hour is a recurring voice-note slot, not a class. It is a real typed slot so the teacher reads as busy, never as an empty gap.',
+        why: 'Capturing non-teaching duties (voice notes, prep, breaks) as their own slot type is the pro trick — it stops the grid from offering this hour as free capacity by mistake.',
+        crm: 'Arbor models non-teaching time (PPA / prep) as typed slots for exactly this reason; your voice-note row mirrors that.'
+      });
+    };
+  }
+  function breakFeature(t, day, h){
+    return function(){
+      window.showFeature({
+        eb: 'Team ' + window.TEAMS[state.team].label + ' · ' + window.DAYLAB[day] + ' · ' + (window.HLAB[h] || h),
+        title: window.tname(t) + ' — Break',
+        what: 'A protected break hour. Typed as a real slot so it is reserved, not mistaken for sellable free time.',
+        why: 'Keeps the free-capacity count honest — breaks shouldn&#39;t show up as bookable hours.',
+        crm: 'Teachworks shades unavailable / off time on the calendar so it can&#39;t be booked; same idea here.'
+      });
+    };
+  }
+  function emptyFeature(t, day, h){
+    return function(){
+      window.showFeature({
+        eb: 'Team ' + window.TEAMS[state.team].label + ' · ' + window.DAYLAB[day] + ' · ' + (window.HLAB[h] || h),
+        title: window.tname(t) + ' — Free hour',
+        what: 'Nothing is scheduled here for ' + window.tname(t) + ' on ' + window.DAYLAB[day] + ' at ' + (window.HLAB[h] || h) + '. This is open capacity.',
+        why: 'Dashed cells are the hours you can sell or fill. Scrub the date forward to watch more of these appear as current groups finish.',
+        crm: 'This is precisely what Arbor&#39;s "Free Staff Finder" surfaces — who is available at a given time so you can place a new group.'
+      });
+    };
+  }
+
+  /* ---------- master render ---------- */
+  function render(){
+    // reflect active states on toggles
+    Array.prototype.forEach.call(segTeam.children, function(b){
+      b.className = (b.getAttribute('data-team') === state.team) ? 'on' : '';
+    });
+    Array.prototype.forEach.call(segDay.children, function(b){
+      b.className = (b.getAttribute('data-day') === state.day) ? 'on' : '';
+    });
+    // scrubber + big date
+    scrub.value = dateIndex(state.asOf);
+    document.getElementById('asofBig').textContent = window.fmt(window.D(state.asOf));
+    document.getElementById('asofRel').textContent = asOfRel(state.asOf);
+
+    buildKpis(state.team, state.day, state.asOf);
+    buildMatrix(state.team, state.day, state.asOf);
+  }
+
+  render();
+};
+</script>
+</body></html>

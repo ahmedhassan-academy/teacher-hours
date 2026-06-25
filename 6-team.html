@@ -1,0 +1,614 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0"><title>Team Performance — Ahmed Hassan Academy</title><link rel="stylesheet" href="shared.css">
+<style>
+  /* APPROACH C — performance header + grid, detail below. Page-local add-ons only. */
+
+  /* --- control bar --- */
+  .ctl-bar{ display:flex; gap:24px; flex-wrap:wrap; align-items:flex-end; }
+  .ctl-bar .grp{ display:flex; flex-direction:column; gap:7px; }
+  .ctl-bar .grp > label{ font-size:11px; font-weight:900; text-transform:uppercase; letter-spacing:.08em; color:var(--faint); }
+
+  /* --- the bold team-performance header (R2) --- */
+  .perfhead{ position:relative; overflow:hidden; border-radius:var(--radius);
+    background:linear-gradient(135deg,var(--navy) 0%,#142457 62%,#0E1B45 100%);
+    color:#fff; box-shadow:var(--shadow-navy); padding:22px 24px; margin-bottom:16px; cursor:pointer; }
+  .perfhead::after{ content:''; position:absolute; right:-60px; top:-80px; width:280px; height:280px; border-radius:50%;
+    background:radial-gradient(circle at 30% 30%, rgba(245,166,35,.22), transparent 65%); pointer-events:none; }
+  .perfhead .ph-top{ display:flex; align-items:center; gap:14px; margin-bottom:18px; position:relative; z-index:1; }
+  .perfhead .ph-badge{ width:48px; height:48px; border-radius:14px; display:grid; place-items:center; font-size:22px;
+    background:rgba(255,255,255,.12); border:1px solid rgba(255,255,255,.18); }
+  .perfhead .ph-eb{ font-size:10px; font-weight:900; letter-spacing:.18em; text-transform:uppercase; color:var(--gold); }
+  .perfhead .ph-team{ font-size:22px; font-weight:900; letter-spacing:-.02em; margin-top:2px; }
+  .perfhead .ph-hint{ margin-left:auto; font-size:11px; font-weight:800; color:#A9B6E0;
+    background:rgba(255,255,255,.10); border:1px solid rgba(255,255,255,.16); padding:6px 11px; border-radius:999px; }
+  .perfkpis{ display:grid; grid-template-columns:repeat(6,1fr); gap:12px; position:relative; z-index:1; }
+  @media(max-width:1100px){ .perfkpis{ grid-template-columns:repeat(3,1fr); } }
+  @media(max-width:560px){ .perfkpis{ grid-template-columns:repeat(2,1fr); } }
+  .perfkpi{ background:rgba(255,255,255,.07); border:1px solid rgba(255,255,255,.12); border-radius:14px; padding:13px 14px; }
+  .perfkpi .pv{ font-size:28px; font-weight:900; letter-spacing:-.03em; line-height:1; }
+  .perfkpi .pl{ font-size:10.5px; font-weight:800; text-transform:uppercase; letter-spacing:.06em; color:#B6C2E6; margin-top:7px; }
+  .perfkpi.gold .pv{ color:var(--gold); } .perfkpi.red .pv{ color:#FF8A8F; } .perfkpi.green .pv{ color:#7DE2A0; }
+
+  /* --- section heading between bands --- */
+  .sech{ display:flex; align-items:center; gap:10px; margin:0 2px 11px; }
+  .sech .st{ font-size:13px; font-weight:900; letter-spacing:.04em; text-transform:uppercase; color:var(--navy); }
+  .sech .ss{ font-size:11.5px; font-weight:700; color:var(--faint); }
+  .sech .ln{ flex:1; height:1px; background:linear-gradient(90deg,var(--line),transparent); }
+
+  /* --- scorecard cell (sticky first column, R3) --- */
+  .matrix td.tcol.score{ padding:9px 11px; vertical-align:middle; min-width:228px; }
+  .matrix tr.sel td.tcol.score{ background:var(--navy-50); box-shadow:inset 4px 0 0 var(--navy); }
+  .scard{ display:flex; align-items:center; gap:11px; }
+  .scard .ring{ width:46px; height:46px; flex-shrink:0; position:relative; }
+  .scard .ring::before{ width:33px; height:33px; }
+  .scard .ring b{ font-size:11.5px; }
+  .scard .smain{ min-width:0; flex:1; }
+  .scard .sr1{ display:flex; align-items:baseline; gap:7px; }
+  .scard .snm{ font-weight:900; color:var(--navy); font-size:13.5px; letter-spacing:-.01em; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .scard .srk{ font-size:10px; font-weight:900; color:#fff; background:var(--navy-light); border-radius:6px; padding:1px 6px; flex-shrink:0; }
+  .matrix tr.sel .scard .srk{ background:var(--navy); }
+  .scard .sstat{ display:flex; gap:9px; margin-top:3px; font-size:10.5px; font-weight:800; color:var(--muted); }
+  .scard .sstat b{ color:var(--navy); }
+  .scard .obar{ height:5px; border-radius:999px; background:var(--row-light); overflow:hidden; margin-top:5px; }
+  .scard .obar > i{ display:block; height:100%; border-radius:999px; }
+  .scard .sfin{ font-size:10px; font-weight:800; margin-top:4px; }
+  .scard .sfin.soon{ color:var(--brand-red); } .scard .sfin.warn{ color:#9A6700; }
+  .scard .sfin.ok{ color:var(--navy-light); } .scard .sfin.done,.scard .sfin.none{ color:var(--faint); }
+  .matrix td.tcol.score{ cursor:pointer; }
+  .matrix td.tcol.score:hover{ background:var(--navy-50); }
+
+  /* --- detail band (R4) directly below the grid --- */
+  .detail-grid{ display:grid; grid-template-columns:1.55fr 1fr; gap:18px; align-items:start; }
+  @media(max-width:1040px){ .detail-grid{ grid-template-columns:1fr; } }
+  .tl-block{ cursor:pointer; }
+  .tl-block .lv{ font-size:14.5px; font-weight:900; letter-spacing:-.01em; }
+  .tl-block .cd{ opacity:.82; font-size:11px; font-weight:700; margin-top:1px; }
+  .tl-meta{ display:flex; align-items:center; gap:8px; flex-wrap:wrap; margin-top:6px; font-size:11.5px; font-weight:700; }
+  .tl-block .dates{ font-variant-numeric:tabular-nums; }
+  .pill.ok2{ background:rgba(255,255,255,.18); color:#fff; }
+  .pill.greyp{ background:rgba(255,255,255,.16); color:#E6EAF6; }
+  .grp-row{ display:flex; align-items:center; gap:10px; padding:9px 4px; border-bottom:1px solid var(--line); cursor:pointer; transition:.12s; }
+  .grp-row:last-child{ border-bottom:none; }
+  .grp-row:hover{ background:var(--navy-50); border-radius:9px; }
+  .grp-row .gl{ font-weight:800; color:var(--navy); font-size:13px; }
+  .grp-row .gc{ font-size:11px; color:var(--faint); font-weight:700; margin-top:1px; font-variant-numeric:tabular-nums; }
+  .grp-row .gd{ font-size:11.5px; font-weight:700; color:var(--muted); font-variant-numeric:tabular-nums; text-align:right; }
+  .kpi.mini .v{ font-size:24px; } .kpi.mini{ padding:14px; cursor:pointer; }
+  .detail-head{ display:flex; align-items:center; gap:12px; }
+  .detail-head .av{ width:42px; height:42px; border-radius:12px; font-size:15px; }
+  .detail-head .dt{ font-size:17px; font-weight:900; color:var(--navy); letter-spacing:-.01em; }
+  .detail-head .dsub{ font-size:12px; font-weight:700; color:var(--faint); margin-top:1px; }
+</style>
+</head>
+<body data-page="team" data-title="Team Performance" data-sub="Team grid + each teacher's full day in one view — see load, occupancy and who's finishing">
+<div class="shell"><aside class="side" id="side"></aside><main class="main"><header class="topbar" id="topbar"></header><div class="content" id="content"></div></main></div>
+<script src="data.js"></script><script src="app.js"></script>
+<script>window.PAGE_INIT=function(){
+
+  var content = document.getElementById('content');
+
+  /* =========================================================================
+     STATE  (one render() driven by team / day / selectedTeacher) — R7
+     ========================================================================= */
+  var state = { team:'semi', day:'Sun- Wed', selectedTeacher:null };
+
+  /* ---------- helpers ---------- */
+  function team_(){ return window.TEAMS[state.team]; }
+  function slotAt(t, day, h){
+    return team_().slots.find(function(s){ return s.t===t && s.day===day && s.h===h; }) || null;
+  }
+  function dayClassSlots(t, day){
+    return team_().slots.filter(function(s){ return s.t===t && s.day===day && s.type==='class'; });
+  }
+  function weekClasses(t){
+    return team_().slots.filter(function(s){ return s.t===t && s.type==='class'; });
+  }
+  function shortCode(c){ if(!c) return ''; return c.replace(/\s*#\d+\s*$/,'').replace(/\.\.\.$/,'').replace(/_/g,' ').slice(0,26); }
+  function initials(full){ var s=window.tname(full); return s.split(' ').map(function(w){return w[0];}).slice(0,2).join('').toUpperCase(); }
+
+  // deterministic "sample" rubric score 45..92 from the name (R5) — labelled sample everywhere
+  function sampleScore(full){
+    var h=0; for(var i=0;i<full.length;i++){ h=(h*31 + full.charCodeAt(i)) & 0x7fffffff; }
+    return 45 + (h % 48);
+  }
+
+  function daysLabel(end){
+    if(!end) return {txt:'—', bk:'none', dd:NaN};
+    var dd=window.dayDiff(window.TODAY, end), bk=window.bucket(dd);
+    var txt = dd<0 ? (Math.abs(dd)+'d ago') : dd===0 ? 'ends today' : dd+'d left';
+    return {txt:txt, bk:bk, dd:dd};
+  }
+  function pillDark(bk){ return bk==='soon'?'overdue':bk==='warn'?'pending':bk==='done'?'greyp':'ok2'; }
+  function pillLight(bk){ return bk==='soon'?'overdue':bk==='warn'?'pending':bk==='done'?'done':'pending'; }
+  function bucketColor(bk){ return bk==='soon'?'var(--soon)':bk==='warn'?'var(--warn)':bk==='done'?'var(--done)':'var(--ok)'; }
+
+  /* ---------- per-teacher metrics for the selected day-pair (R5) ---------- */
+  function metrics(t){
+    var day=state.day, hours=team_().hours;
+    var dayClasses=[], busy=0;
+    hours.forEach(function(h){
+      var s=slotAt(t, day, h);
+      if(s && (s.type==='class' || s.type==='voice')) busy++;
+      if(s && s.type==='class') dayClasses.push(s);
+    });
+    var occ = hours.length ? Math.round(busy / hours.length * 100) : 0;
+
+    var active=0, codes={};
+    dayClasses.forEach(function(s){
+      if(s.start && s.end && s.start<=window.TODAY && window.TODAY<=s.end){
+        if(s.code){ if(!codes[s.code]){ codes[s.code]=1; active++; } } else active++;
+      }
+    });
+
+    var lastEnd=null;
+    dayClasses.forEach(function(s){ if(s.end && (!lastEnd || s.end>lastEnd)) lastEnd=s.end; });
+
+    var endingWk=0;
+    dayClasses.forEach(function(s){
+      var dd=window.dayDiff(window.TODAY, s.end);
+      if(!isNaN(dd) && dd>=0 && dd<=7) endingWk++;
+    });
+
+    return {
+      occ:occ, busy:busy, teaching:dayClasses.length, active:active,
+      lastEnd:lastEnd, endingWk:endingWk, weekHrs:weekClasses(t).length, sample:sampleScore(t)
+    };
+  }
+
+  // leaderboard: teachers sorted by performance DESC
+  function leaderboard(){
+    return team_().teachers.slice().map(function(t){ return {t:t, m:metrics(t)}; })
+      .sort(function(a,b){
+        return (b.m.occ - a.m.occ) || (b.m.sample - a.m.sample) || (b.m.weekHrs - a.m.weekHrs);
+      });
+  }
+
+  /* ---------- team aggregate for the header (R2) ---------- */
+  function teamAgg(){
+    var lb=leaderboard(), members=lb.length;
+    var occSum=0, scoreSum=0, endWk=0, hrsTot=0, freeHrs=0;
+    var hours=team_().hours, day=state.day;
+    lb.forEach(function(r){ occSum+=r.m.occ; scoreSum+=r.m.sample; endWk+=r.m.endingWk; });
+    team_().teachers.forEach(function(t){ hrsTot += weekClasses(t).length; });
+    team_().teachers.forEach(function(t){
+      hours.forEach(function(h){
+        var s=slotAt(t, day, h);
+        if(!s || s.type==='free' || s.type==='none') freeHrs++;
+      });
+    });
+    return {
+      members:members, avgOcc:members?Math.round(occSum/members):0, avgScore:members?Math.round(scoreSum/members):0,
+      hrsTot:hrsTot, endWk:endWk, freeHrs:freeHrs, totalCells:team_().teachers.length*hours.length
+    };
+  }
+
+  /* =========================================================================
+     STATIC SHELL (built once)
+     ========================================================================= */
+  content.innerHTML =
+    '<div class="card pad" style="margin-bottom:16px">' +
+      '<div class="ctl-bar">' +
+        '<div class="grp" data-feat ' +
+          'data-feat-eb="Switch the team" data-feat-title="Team switch — Semi-Private / Private / Morning" ' +
+          'data-feat-what="Flips the whole page between the three teaching teams. The performance header, the leaderboard grid and the day-detail card all recompute from that team&#39;s real slots and hour range." ' +
+          'data-feat-why="Each team runs a different shift (Semi &amp; Private in the evening, Morning 10–4). One switch re-reads occupancy, who&#39;s finishing and free capacity for that whole shift — no separate report to open." ' +
+          'data-feat-crm="Arbor and Teachworks group staff by department / location; you pick the team and the timetable re-filters. Here the same switch also re-ranks the leaderboard and re-draws the selected teacher&#39;s day." ' +
+          'data-feat-edge="The academy&#39;s real team card drives this — one tap moves the entire performance read between shifts.">' +
+          '<label>Team</label><div class="seg" id="segTeam"></div>' +
+        '</div>' +
+        '<div class="grp" data-feat ' +
+          'data-feat-eb="Switch the day-pair" data-feat-title="Day-pair toggle — Sat/Tue · Sun/Wed · Mon/Thu" ' +
+          'data-feat-what="Classes repeat on paired days. This toggle picks which pair the grid columns AND the day-detail timeline describe — change it and both halves of the page redraw together." ' +
+          'data-feat-why="A teacher&#39;s Sun/Wed day is a different set of groups than their Mon/Thu day. Reading occupancy and ending-soon per day-pair is how you actually plan cover and re-sells." ' +
+          'data-feat-crm="Arbor&#39;s timetable and Teachworks&#39; calendar show one weekday at a time. The day-pair model mirrors how this academy schedules — two mirrored days as a single recurring slot." ' +
+          'data-feat-edge="Grid columns and the drill-down day stay locked to the same pair, so the leaderboard and the timeline always agree.">' +
+          '<label>Day-pair</label><div class="seg" id="segDay"></div>' +
+        '</div>' +
+        '<div class="grp" style="margin-left:auto"><label>Reading</label>' +
+          '<span class="hinttip"><span class="feat-dot">i</span> <b>Tap any tile, scorecard or block</b> to see what it means</span>' +
+        '</div>' +
+      '</div>' +
+    '</div>' +
+
+    '<div class="perfhead" id="perfhead"></div>' +
+
+    '<div class="sech"><span class="st">Team leaderboard</span>' +
+      '<span class="ss" id="gridSub"></span><span class="ln"></span></div>' +
+    '<div class="matrix-wrap"><table class="matrix"><thead><tr id="matHead"></tr></thead><tbody id="matBody"></tbody></table></div>' +
+    '<div class="legend">' +
+      '<span><i style="background:var(--soon)"></i> Ending &le; 1 week</span>' +
+      '<span><i style="background:var(--warn)"></i> Ending &le; 2 weeks</span>' +
+      '<span><i style="background:var(--ok)"></i> Running</span>' +
+      '<span><i style="background:var(--done)"></i> Finished</span>' +
+      '<span><i style="background:var(--gold)"></i> Voice note</span>' +
+      '<span><i style="background:#8A93B0"></i> Break</span>' +
+      '<span><i style="border:1.5px dashed var(--t-free);background:#fff"></i> Free / empty</span>' +
+    '</div>' +
+
+    '<div class="sech" style="margin-top:24px"><span class="st">Selected teacher — full day</span>' +
+      '<span class="ss" id="detailSub"></span><span class="ln"></span></div>' +
+    '<div class="detail-grid"><div id="dayCol"></div><div id="statCol" class="col" style="gap:16px"></div></div>';
+
+  /* ---------- segmented toggles ---------- */
+  var segTeam = document.getElementById('segTeam');
+  Object.keys(window.TEAMS).forEach(function(k){
+    var b=document.createElement('button');
+    b.textContent=window.TEAMS[k].label;
+    b.setAttribute('data-team', k);
+    b.addEventListener('click', function(){
+      if(state.team===k) return;
+      state.team=k; state.selectedTeacher=null; render();
+    });
+    segTeam.appendChild(b);
+  });
+
+  var segDay = document.getElementById('segDay');
+  window.DAYS.forEach(function(d){
+    var b=document.createElement('button');
+    b.textContent=window.DAYLAB[d];
+    b.setAttribute('data-day', d);
+    b.addEventListener('click', function(){ state.day=d; render(); });
+    segDay.appendChild(b);
+  });
+
+  /* =========================================================================
+     R2 — PERFORMANCE HEADER
+     ========================================================================= */
+  function renderHeader(){
+    var a=teamAgg(), lbl=team_().label;
+    var head=document.getElementById('perfhead');
+    head.setAttribute('data-feat-eb','Team performance');
+    head.setAttribute('data-feat-title', lbl + ' team — performance at a glance');
+    head.setAttribute('data-feat-what',
+      'One band rolling up the whole '+lbl+' team for '+window.DAYLAB[state.day]+': '+a.members+' members, '+
+      a.avgOcc+'% average occupancy, '+a.avgScore+'% average sample score, '+a.hrsTot+' teaching hrs/week, '+
+      a.endWk+' groups ending this week and '+a.freeHrs+' free hours. Every number recomputes from real slots when you switch team or day.');
+    head.setAttribute('data-feat-why',
+      'It answers "is this team healthy?" in one look — high occupancy means well-utilised teachers, the ending-this-week count is your re-sell pipeline, and free hours is sellable capacity. Together they are the read managers actually want.');
+    head.setAttribute('data-feat-crm',
+      'Mirrors the real app&#39;s team card and Arbor&#39;s "Teacher Hours" staff report, which tallies taught vs free periods per team. Teachworks shows an all-teacher day; this adds the rolled-up occupancy and ending pipeline on top.');
+    head.setAttribute('data-feat-edge',
+      'Pairing average occupancy WITH the ending-this-week count is the academy&#39;s edge: you see utilisation and the freeing-up pipeline in the same glance, not in two separate screens. (Score is a sample placeholder — the real rubric lives elsewhere.)');
+
+    function kpi(v,l,cls){ return '<div class="perfkpi '+cls+'"><div class="pv">'+v+'</div><div class="pl">'+l+'</div></div>'; }
+    head.innerHTML =
+      '<div class="ph-top">' +
+        '<div class="ph-badge">📊</div>' +
+        '<div><div class="ph-eb">Team performance · '+window.DAYLAB[state.day]+'</div>' +
+          '<div class="ph-team">'+lbl+' team</div></div>' +
+        '<div class="ph-hint">'+a.totalCells+' teacher-hours mapped</div>' +
+      '</div>' +
+      '<div class="perfkpis">' +
+        kpi(a.members, 'Members', '') +
+        kpi(a.avgOcc+'%', 'Avg occupancy', 'gold') +
+        kpi(a.avgScore+'%', 'Avg score · sample', '') +
+        kpi(a.hrsTot, 'Teaching hrs / wk', 'green') +
+        kpi(a.endWk, 'Ending this week', 'red') +
+        kpi(a.freeHrs, 'Free hours', '') +
+      '</div>';
+  }
+
+  /* =========================================================================
+     R3 — LEADERBOARD GRID (sticky scorecard first column)
+     ========================================================================= */
+  function renderGrid(){
+    var hours=team_().hours, day=state.day;
+    var lb=leaderboard();
+
+    document.getElementById('gridSub').textContent =
+      team_().teachers.length+' teachers × '+hours.length+' hours · '+window.DAYLAB[day]+' · ranked by occupancy';
+
+    var hcells='<th class="tcol">Performance scorecard</th>';
+    hours.forEach(function(h){ hcells += '<th>'+(window.HLAB[h]||h)+'</th>'; });
+    document.getElementById('matHead').innerHTML = hcells;
+
+    var body=document.getElementById('matBody');
+    body.innerHTML='';
+
+    lb.forEach(function(row, idx){
+      var t=row.t, m=row.m;
+      var tr=document.createElement('tr');
+      if(t===state.selectedTeacher) tr.className='sel';
+
+      // sticky scorecard
+      var finBk = m.lastEnd ? daysLabel(m.lastEnd).bk : 'none';
+      var finTxt = m.lastEnd ? ('frees up '+window.fmt(window.D(m.lastEnd))) : 'no class this day-pair';
+      var occCol = bucketColor(finBk==='none'?'ok':finBk);
+      var tcol=document.createElement('td');
+      tcol.className='tcol score';
+      tcol.innerHTML =
+        '<div class="scard">' +
+          '<div class="ring" style="--p:'+m.occ+';--c:'+occCol+'"><b>'+m.occ+'%</b></div>' +
+          '<div class="smain">' +
+            '<div class="sr1"><span class="srk">#'+(idx+1)+'</span><span class="snm">'+window.tname(t)+'</span></div>' +
+            '<div class="sstat"><span><b>'+m.teaching+'</b> hrs</span>' +
+              '<span><b>'+m.active+'</b> groups</span>' +
+              '<span><b>'+m.sample+'%</b> score*</span></div>' +
+            '<div class="obar"><i style="width:'+m.occ+'%;background:'+occCol+'"></i></div>' +
+            '<div class="sfin '+finBk+'">'+finTxt+'</div>' +
+          '</div>' +
+        '</div>';
+      tcol.addEventListener('click', (function(tt,mm,rank){ return function(){
+        selectTeacher(tt);
+        window.showFeature({
+          eb:'Scorecard · #'+rank+' '+team_().label,
+          title:window.tname(tt)+' — performance scorecard',
+          what:'On '+window.DAYLAB[day]+', '+window.tname(tt)+' fills '+mm.occ+'% of the shift ('+mm.busy+' of '+hours.length+' hours busy), teaches '+mm.teaching+' class hours, runs '+mm.active+' active group'+(mm.active===1?'':'s')+', and teaches '+mm.weekHrs+' hours across the whole week. '+(mm.lastEnd?('Their last group on this day-pair frees up '+window.fmt(window.D(mm.lastEnd))+'.'):'No dated class on this day-pair.')+' Sample rubric score '+mm.sample+'% (placeholder).',
+          why:'Sorting the team by occupancy turns the grid into a leaderboard — the lightest-loaded teachers sink to the bottom where they&#39;re easiest to top up, and the soonest "frees up" date tells you who to re-book first. Clicking the card loads this teacher&#39;s full day below.',
+          crm:'Arbor&#39;s "Teacher Hours" report lists taught vs available periods per staff member; Teachworks shows hours worked. Neither ranks the team into a live leaderboard tied to an ending-soon date.',
+          edge:'Occupancy ring + active groups + a real "frees up" date in one sticky cell is the value add — utilisation and the re-sell signal sit side by side. (*score is a sample stand-in.)'
+        });
+      };})(t,m,idx+1));
+      tr.appendChild(tcol);
+
+      // hour cells
+      hours.forEach(function(h){
+        var s=slotAt(t, day, h);
+        var td=document.createElement('td');
+        if(!s || s.type==='free' || s.type==='none'){
+          td.className='mcell free';
+          td.addEventListener('click', cellFeature('empty', t, day, h, null));
+          tr.appendChild(td); return;
+        }
+        if(s.type==='break'){
+          td.className='mcell brk';
+          td.innerHTML='<div class="lv">Break</div>';
+          td.addEventListener('click', cellFeature('break', t, day, h, s));
+          tr.appendChild(td); return;
+        }
+        if(s.type==='voice'){
+          td.className='mcell voice';
+          td.innerHTML='<div class="lv">🎙 Voice</div><div class="en">voice-note</div>';
+          td.addEventListener('click', cellFeature('voice', t, day, h, s));
+          tr.appendChild(td); return;
+        }
+        var dl=daysLabel(s.end);
+        td.className='mcell '+dl.bk;
+        var nn=(s.n!=null)?('<div class="nn">#'+s.n+'</div>'):'';
+        td.innerHTML = nn +
+          '<div class="lv">'+(s.level||'')+'</div>' +
+          '<div class="en">'+(s.end?('→ '+window.fmt(window.D(s.end))):'')+'</div>';
+        td.addEventListener('click', cellFeature('class', t, day, h, s, dl));
+        tr.appendChild(td);
+      });
+
+      body.appendChild(tr);
+    });
+  }
+
+  /* ---------- grid-cell feature handlers ---------- */
+  function cellFeature(kind, t, day, h, s, dl){
+    var ebBase = team_().label+' · '+window.DAYLAB[day]+' · '+(window.HLAB[h]||h);
+    return function(){
+      if(kind==='empty'){
+        window.showFeature({ eb:ebBase, title:window.tname(t)+' — Free hour',
+          what:'Nothing is typed here for '+window.tname(t)+', so this teacher-hour is genuinely open capacity.',
+          why:'Dashed cells are the hours you can sell or fill. The fewer of them a teacher has, the higher they climb the leaderboard above.',
+          crm:'Arbor&#39;s "Free Staff Finder" surfaces exactly these empty hours so the office can book into them.' });
+      } else if(kind==='break'){
+        window.showFeature({ eb:ebBase, title:window.tname(t)+' — Break',
+          what:'A protected break, typed as its own slot so it reads as busy, not as sellable free time.',
+          why:'Keeps the occupancy ring honest — breaks must not count as bookable hours.',
+          crm:'Teachworks shades unavailable time on the calendar so it can&#39;t be booked; same idea here.' });
+      } else if(kind==='voice'){
+        window.showFeature({ eb:ebBase, title:window.tname(t)+' — Voice-note duty',
+          what:'A recurring voice-note slot, counted as busy in occupancy even though it is not a class.',
+          why:'Typing non-teaching duties is the pro trick — it stops the grid offering this hour as free, so the teacher&#39;s utilisation reads true.',
+          crm:'Arbor models non-teaching time (PPA / prep) as typed slots for exactly this reason.' });
+      } else {
+        var whenTxt=(s.start?window.fmt(window.D(s.start)):'?')+' → '+(s.end?window.fmt(window.D(s.end)):'?');
+        var whyMap={
+          soon:'Graduates within a week — line up its replacement now so the hour doesn&#39;t go empty and this teacher&#39;s occupancy doesn&#39;t drop.',
+          warn:'About two weeks from finishing — a comfortable window to confirm the next group.',
+          ok:'Running healthily; this hour is occupied and not sellable yet.',
+          done:'Already finished — this slot is now free, sellable capacity.',
+          none:'No end date on record, so the system can&#39;t warn when it frees up — worth fixing the data.'
+        };
+        window.showFeature({
+          eb:ebBase, title:window.tname(t)+' — '+(s.level||'Class'),
+          what:'Group '+(shortCode(s.code)||'—')+'. Runs '+whenTxt+(s.n!=null?(' · session #'+s.n):'')+'. '+(dl?(dl.dd<0?('finished '+Math.abs(dl.dd)+' days ago'):dl.dd===0?'ends today':(dl.dd+' days left')):'')+'.',
+          why:whyMap[dl?dl.bk:'none'],
+          crm:'CRMs store this exact slot (teacher + group + hour + day + start/end). The extra here is colouring it by closeness-to-end so the whole row reads as a finishing pipeline.'
+        });
+      }
+    };
+  }
+
+  /* =========================================================================
+     R4 — DETAIL: selected teacher's full day (timeline left, stats right)
+     ========================================================================= */
+  function selectTeacher(t){
+    if(state.selectedTeacher!==t){
+      state.selectedTeacher=t;
+      renderGrid();   // repaint to move the .sel highlight
+    }
+    renderDetail();
+  }
+
+  function renderDetail(){
+    var t=state.selectedTeacher, day=state.day;
+    document.getElementById('detailSub').textContent =
+      window.tname(t)+' · '+window.DAYLAB[day]+' · '+team_().label;
+
+    var m=metrics(t), hours=team_().hours, nowH=new Date().getHours();
+
+    /* ---- LEFT: vertical timeline ---- */
+    var html =
+      '<div class="card pad">' +
+        '<div class="detail-head">' +
+          '<span class="av navy">'+initials(t)+'</span>' +
+          '<div><div class="dt">'+window.tname(t)+'</div>' +
+            '<div class="dsub">'+team_().label+' · '+window.DAYLAB[day]+' · click any hour</div></div>' +
+        '</div>' +
+        '<div class="tl" style="margin-top:16px">';
+
+    hours.forEach(function(h){
+      var s=slotAt(t, day, h);
+      html += '<div class="tl-hour"><span class="hr">'+(window.HLAB[h]||h)+'</span>';
+      if(h===nowH){ html += '<div class="nowline"></div>'; }
+
+      if(!s || s.type==='free' || s.type==='none'){
+        html += '<div class="tl-block free" '+
+          'data-feat-eb="Free vs busy" data-feat-title="Free hour — open capacity" '+
+          'data-feat-what="No slot is typed for this hour, so '+window.tname(t)+' is genuinely free here on '+window.DAYLAB[day]+'." '+
+          'data-feat-why="This is the spare capacity that pulls a teacher down the leaderboard — an hour you can sell or move a waitlisted group into." '+
+          'data-feat-crm="Arbor&#39;s Free Staff Finder works the same way — it finds the gaps where no slot exists, then lets you book one in.">'+
+          'Free hour — available</div>';
+      } else if(s.type==='break'){
+        html += '<div class="tl-block brk" '+
+          'data-feat-eb="Typed non-teaching time" data-feat-title="Break" '+
+          'data-feat-what="A break stored as its own typed slot — the teacher is on the clock but not teaching this hour." '+
+          'data-feat-why="If breaks were blank they&#39;d look like free capacity. Typing the break protects the rest hour and keeps occupancy honest." '+
+          'data-feat-crm="Arbor models breaks, cover and PPA as distinct slot types for exactly this reason.">'+
+          'Break</div>';
+      } else if(s.type==='voice'){
+        html += '<div class="tl-block voice" '+
+          'data-feat-eb="The key research insight" data-feat-title="Voice-note duty" '+
+          'data-feat-what="This hour is reserved for recording students&#39; voice-notes — a real, typed slot, not a hidden gap." '+
+          'data-feat-why="THE lesson from the research: make non-teaching work a real slot so the teacher reads as busy and nobody books a class over it." '+
+          'data-feat-crm="Arbor&#39;s universal trick — never leave non-teaching time empty. Your voice-note row is exactly that pattern.">'+
+          '🎙 Voice-note duty' +
+          '<div class="tl-meta"><span class="pill greyp">'+(window.HLAB[h]||h)+'</span><span style="opacity:.85">before classes · record student voice-notes</span></div>' +
+          '</div>';
+      } else {
+        var dl=daysLabel(s.end);
+        html += '<div class="tl-block manual" data-class-h="'+h+'">' +
+          '<div class="lv">'+(s.level||'')+'</div>' +
+          '<div class="cd">'+shortCode(s.code)+'</div>' +
+          '<div class="tl-meta">' +
+            '<span class="dates">'+window.fmt(window.D(s.start))+' → '+window.fmt(window.D(s.end))+'</span>' +
+            '<span class="pill '+pillDark(dl.bk)+'">'+dl.txt+'</span>' +
+            (s.n!=null?'<span class="pill ok2">session #'+s.n+'</span>':'') +
+          '</div>' +
+        '</div>';
+      }
+      html += '</div>';
+    });
+    html += '</div></div>';
+
+    var dayCol=document.getElementById('dayCol');
+    dayCol.innerHTML=html;
+
+    dayCol.querySelectorAll('.tl-block.manual[data-class-h]').forEach(function(node){
+      var h=Number(node.getAttribute('data-class-h'));
+      var s=slotAt(t, day, h);
+      node.addEventListener('click', function(){
+        var dl=daysLabel(s.end);
+        var leftPhrase = dl.dd<0 ? ('finished '+Math.abs(dl.dd)+' days ago') : dl.dd===0 ? 'finishing today' : ('with '+dl.dd+' days left');
+        window.showFeature({
+          eb:'Class slot · '+(window.HLAB[h]||h),
+          title:(s.level||'Class')+' — '+window.tname(t),
+          what:'At '+(window.HLAB[h]||h)+', '+window.tname(t)+' teaches '+(s.level||'a class')+' (group '+shortCode(s.code)+'). Runs '+window.fmt(window.D(s.start))+' → '+window.fmt(window.D(s.end))+', '+leftPhrase+'.',
+          why:'One typed slot — teacher + group + hour + day-pair + start/end. Its end date drives the ending-soon colour in the grid row above and this teacher&#39;s occupancy ring.',
+          crm:'OpenEduCat / Teachworks store exactly this: faculty + group + time + start/end. The slot IS the activity — no separate per-hour field.'
+        });
+      });
+    });
+
+    /* ---- RIGHT: this teacher's stats + groups ---- */
+    var statCol=document.getElementById('statCol');
+    var classes=dayClassSlots(t, day);
+    var sorted=classes.slice().filter(function(s){return s.end;}).sort(function(a,b){
+      return window.dayDiff(window.TODAY,a.end)-window.dayDiff(window.TODAY,b.end);
+    });
+    var next=sorted.length?sorted[0]:null;
+    var nextDl=next?daysLabel(next.end):null;
+
+    var kpiCard=document.createElement('div');
+    kpiCard.className='card pad';
+    kpiCard.innerHTML =
+      '<div class="card-h"><span class="t">'+window.tname(t)+' at a glance</span>' +
+        '<span class="sub">'+window.DAYLAB[day]+'</span></div>' +
+      '<div class="kpis" style="grid-template-columns:1fr 1fr;gap:12px">' +
+        '<div class="kpi mini accent-navy" '+
+          'data-feat-eb="Occupancy" data-feat-title="Occupancy on this day-pair" '+
+          'data-feat-what="'+m.busy+' of '+hours.length+' hours are busy (class or voice-note) on '+window.DAYLAB[day]+' — '+m.occ+'%. This is the number the ring and the leaderboard rank on." '+
+          'data-feat-why="The single best read of how well a teacher&#39;s shift is used. Low occupancy = room to add a group; high = fully loaded." '+
+          'data-feat-crm="Arbor&#39;s Teacher Hours report computes taught-vs-available; this is that ratio as a live ring.">'+
+          '<div class="v">'+m.occ+'%</div><div class="l">Occupancy ('+m.busy+'/'+hours.length+')</div></div>' +
+        '<div class="kpi mini accent-gold" '+
+          'data-feat-eb="Weekly load" data-feat-title="Teaching hours / week" '+
+          'data-feat-what="Total class slots for '+window.tname(t)+' across ALL day-pairs this week — '+m.weekHrs+'. Breaks and voice-notes are excluded." '+
+          'data-feat-why="The headline workload figure for fairness and pay — how many hours this teacher actually teaches in a week." '+
+          'data-feat-crm="Arbor&#39;s Teacher Hours report tallies teaching periods per week separately from cover and PPA.">'+
+          '<div class="v">'+m.weekHrs+'</div><div class="l">Teaching hrs / wk</div></div>' +
+        '<div class="kpi mini accent-green" '+
+          'data-feat-eb="Active groups" data-feat-title="Active groups running now" '+
+          'data-feat-what="Distinct class codes for '+window.tname(t)+' on '+window.DAYLAB[day]+' that are live today (start ≤ today ≤ end) — '+m.active+'." '+
+          'data-feat-why="How many separate cohorts depend on this teacher right now — useful when planning cover or a swap." '+
+          'data-feat-crm="In OpenEduCat / Teachworks a group (batch / class) is the unit a slot points to; counting live ones per day is a standard metric.">'+
+          '<div class="v">'+m.active+'</div><div class="l">Active groups</div></div>' +
+        '<div class="kpi mini accent-red" '+
+          'data-feat-eb="Ending soon" data-feat-title="Next group to finish" '+
+          'data-feat-what="'+(next?('Soonest-ending group on this day-pair is '+(next.level||'a class')+', finishing '+window.fmt(window.D(next.end))+' ('+nextDl.txt+').'):'No dated classes on this day-pair yet.')+'" '+
+          'data-feat-why="Warns which cohort frees up first, so you re-book that hour before the teacher&#39;s occupancy drops." '+
+          'data-feat-crm="Your edge — most CRMs let freed time just appear as a gap; few rank groups by next-to-finish.">'+
+          '<div class="v" style="font-size:18px;line-height:1.15">'+(next?nextDl.txt:'—')+'</div>' +
+          '<div class="l">'+(next?('Next: '+(next.level||'class')+' · '+window.fmt(window.D(next.end))):'No ending date')+'</div></div>' +
+      '</div>';
+    statCol.innerHTML='';
+    statCol.appendChild(kpiCard);
+
+    var listCard=document.createElement('div');
+    listCard.className='card pad';
+    var rowsHtml='';
+    if(sorted.length){
+      sorted.forEach(function(s){
+        var dl=daysLabel(s.end);
+        rowsHtml += '<div class="grp-row" data-grp-h="'+s.h+'">' +
+          '<div class="grow"><div class="gl">'+(s.level||'Class')+'</div>' +
+            '<div class="gc">'+shortCode(s.code)+' · '+(window.HLAB[s.h]||s.h)+'</div></div>' +
+          '<div class="col" style="align-items:flex-end;gap:4px">' +
+            '<div class="gd">'+window.fmt(window.D(s.end))+'</div>' +
+            '<span class="pill '+pillLight(dl.bk)+'">'+dl.txt+'</span>' +
+          '</div></div>';
+      });
+    } else {
+      rowsHtml = '<p class="muted" style="font-size:13px">No dated class groups on '+window.DAYLAB[day]+' for this teacher.</p>';
+    }
+    listCard.innerHTML =
+      '<div class="card-h"><span class="t">Groups &amp; finishing dates</span>' +
+        '<span class="sub">soonest to finish first</span></div>' + rowsHtml;
+    statCol.appendChild(listCard);
+
+    listCard.querySelectorAll('.grp-row[data-grp-h]').forEach(function(node){
+      var h=Number(node.getAttribute('data-grp-h'));
+      var s=slotAt(t, day, h);
+      node.addEventListener('click', function(){
+        var dl=daysLabel(s.end);
+        var leftPhrase = dl.dd<0 ? ('finished '+Math.abs(dl.dd)+' days ago') : dl.dd===0 ? 'finishing today' : ('with '+dl.dd+' days left');
+        window.showFeature({
+          eb:'Class slot · '+(window.HLAB[h]||h),
+          title:(s.level||'Class')+' — '+window.tname(t),
+          what:window.tname(t)+' teaches '+(s.level||'a class')+' (group '+shortCode(s.code)+') at '+(window.HLAB[h]||h)+' on '+window.DAYLAB[day]+'. Runs '+window.fmt(window.D(s.start))+' → '+window.fmt(window.D(s.end))+', '+leftPhrase+'.',
+          why:'The end date drives this sorted list and the ending-soon colour, so the group nearest to finishing always floats to the top — your re-sell queue.',
+          crm:'OpenEduCat / Teachworks store exactly this: faculty + group + time + start/end. No per-hour activity field — the slot IS the activity.'
+        });
+      });
+    });
+  }
+
+  /* =========================================================================
+     MASTER RENDER — R7
+     ========================================================================= */
+  function render(){
+    Array.prototype.forEach.call(segTeam.children, function(b){
+      b.className = (b.getAttribute('data-team')===state.team) ? 'on' : '';
+    });
+    Array.prototype.forEach.call(segDay.children, function(b){
+      b.className = (b.getAttribute('data-day')===state.day) ? 'on' : '';
+    });
+
+    // default selection = top of the leaderboard for this team
+    if(!state.selectedTeacher || team_().teachers.indexOf(state.selectedTeacher)<0){
+      var lb=leaderboard();
+      state.selectedTeacher = lb.length ? lb[0].t : null;
+    }
+
+    renderHeader();
+    renderGrid();
+    if(state.selectedTeacher) renderDetail();
+  }
+
+  render();
+};</script>
+</body></html>

@@ -1,0 +1,332 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0"><title>Workload &amp; Finder — Ahmed Hassan Academy</title><link rel="stylesheet" href="shared.css">
+<style>
+  /* page-local helpers only — everything visual leans on shared.css / brand.css */
+  .toolbar{ display:flex; align-items:center; gap:14px; flex-wrap:wrap; margin-bottom:18px; }
+  .toolbar .lbl{ font-size:11px; font-weight:900; text-transform:uppercase; letter-spacing:.1em; color:var(--faint); margin-right:2px; }
+  .wbar-row .meta{ width:118px; flex-shrink:0; text-align:right; font-size:11.5px; font-weight:700; color:var(--muted); }
+  .wbar-row .meta b{ color:var(--navy); }
+  .wbar-row{ cursor:pointer; }
+  .wbar-row:hover .nm{ color:var(--navy-light); }
+  .legend-w{ display:flex; gap:16px; flex-wrap:wrap; font-size:12px; font-weight:700; color:var(--muted); margin-top:14px; }
+  .legend-w span{ display:inline-flex; align-items:center; gap:7px; }
+  .legend-w i{ width:22px; height:12px; border-radius:4px; display:inline-block; }
+  .legend-w i.ok{ background:linear-gradient(90deg,var(--navy-light),var(--navy)); }
+  .legend-w i.full{ background:linear-gradient(90deg,#D9920C,var(--gold)); }
+  .legend-w i.over{ background:linear-gradient(90deg,#C2161D,var(--brand-red)); }
+  .legend-w i.cap{ width:3px; height:16px; background:var(--ink); opacity:.5; border-radius:2px; }
+  .grid2{ display:grid; gap:18px; grid-template-columns:1.55fr 1fr; align-items:start; }
+  @media(max-width:980px){ .grid2{ grid-template-columns:1fr; } }
+  .freewrap{ display:flex; flex-wrap:wrap; gap:9px; margin-top:14px; }
+  .freechip{ display:inline-flex; align-items:center; gap:9px; background:var(--navy-50); border:1px solid var(--navy-100);
+    border-radius:999px; padding:5px 13px 5px 5px; font-weight:800; font-size:12.5px; color:var(--navy); }
+  .freechip .av{ width:28px; height:28px; font-size:11px; border-radius:9px; }
+  .freecount{ display:inline-flex; align-items:center; gap:8px; font-size:13px; font-weight:800; color:var(--navy); }
+  .freecount b{ font-size:22px; }
+  .freecount.busy{ color:var(--muted); }
+  .balrow{ display:flex; align-items:center; gap:12px; padding:11px 13px; border-radius:12px; background:#fff;
+    border:1px solid var(--line); box-shadow:var(--shadow-sm); margin-bottom:9px; }
+  .balrow .nm{ font-weight:800; color:var(--navy); font-size:13.5px; }
+  .balrow .sug{ font-size:12px; color:var(--muted); font-weight:600; }
+  .sechead{ display:flex; align-items:center; gap:10px; margin-bottom:6px; }
+  .sechead .t{ font-weight:800; color:var(--navy); font-size:15px; }
+  .sechead .sub{ font-size:12px; color:var(--faint); font-weight:600; }
+</style>
+</head>
+<body data-page="workload" data-title="Workload + Free-slot Finder" data-sub="Teaching hours per teacher vs a cap, utilisation, and who is free at a given time">
+<div class="shell"><aside class="side" id="side"></aside><main class="main"><header class="topbar" id="topbar"></header><div class="content" id="content"></div></main></div>
+<script src="data.js"></script><script src="app.js"></script>
+<script>
+window.PAGE_INIT=function(){
+  var CAP = 30;                 // soft cap: 30 teaching hours / week
+  var FULL = 0.80;              // >=80% of cap reads "full"
+  var TEAMS = window.TEAMS;
+  var teamKey = 'semi';         // active team
+  var content = document.getElementById('content');
+
+  // ---- helpers -------------------------------------------------------------
+  function esc(s){ return String(s==null?'':s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'); }
+  function team(){ return TEAMS[teamKey]; }
+  function classSlots(t){ return t.slots.filter(function(s){ return s.type==='class'; }); }
+  function freeSlots(t){ return t.slots.filter(function(s){ return s.type==='free'; }); }
+  // class hours for one teacher = count of their class slots (1 slot = 1 hr)
+  function hoursFor(t, teacher){
+    var n=0; for(var i=0;i<t.slots.length;i++){ var s=t.slots[i]; if(s.t===teacher && s.type==='class') n++; }
+    return n;
+  }
+  // # distinct groups (codes) a teacher runs
+  function groupsFor(t, teacher){
+    var set={}; for(var i=0;i<t.slots.length;i++){ var s=t.slots[i]; if(s.t===teacher && s.type==='class') set[s.code]=1; }
+    return Object.keys(set).length;
+  }
+  function loadClass(h){ return h>CAP ? 'over' : (h>=CAP*FULL ? 'full' : 'ok'); }
+
+  // ---- one-time scaffold ---------------------------------------------------
+  content.innerHTML =
+    '<div class="toolbar">'+
+      '<span class="lbl">Team</span>'+
+      '<div class="seg" id="teamSeg">'+
+        '<button data-team="semi">Semi-Private</button>'+
+        '<button data-team="private">Private</button>'+
+        '<button data-team="morning">Morning</button>'+
+      '</div>'+
+      '<span class="hinttip" style="margin-left:auto">⚖️ <b>Cap:</b>&nbsp;'+CAP+' teaching hrs / week (soft)</span>'+
+    '</div>'+
+
+    // KPIs ------------------------------------------------------------------
+    '<div class="kpis" id="kpis" style="margin-bottom:18px"></div>'+
+
+    // workload bars + free finder side by side -----------------------------
+    '<div class="grid2">'+
+
+      '<div class="card pad">'+
+        '<div class="sechead" data-feat '+
+          'data-feat-eb="Mockup 4 · Workload" '+
+          'data-feat-title="Teacher load bars" '+
+          'data-feat-what="One bar per teacher showing weekly teaching hours against a 30-hour cap. The bar fills hours/cap; the thin vertical line is the cap itself. Navy = healthy, gold = near the cap (80%+), red = over." '+
+          'data-feat-why="Tells you in two seconds who is carrying the team and who has room. You rebalance before a teacher burns out or before you turn away a booking that someone could actually take." '+
+          'data-feat-crm="Arbor’s “Teacher Hours” report counts periods by type (teaching vs cover vs PPA). Teach ’n Go shows each teacher’s scheduled hours “to avoid overload” and lets you set a weekly booking limit." '+
+          'data-feat-edge="These are SOFT limits — the cap is for VISIBILITY, it never blocks you from adding another class. You stay in control; the bar just turns gold or red so the overload is impossible to miss.">'+
+          '<span class="feat-dot">i</span>'+
+          '<span class="t">Teacher load · this week</span>'+
+          '<span class="sub">sorted by hours · click any bar</span>'+
+        '</div>'+
+        '<div id="bars"></div>'+
+        '<div class="legend-w">'+
+          '<span><i class="ok"></i> Healthy (&lt;80% cap)</span>'+
+          '<span><i class="full"></i> Near cap (≥80%)</span>'+
+          '<span><i class="over"></i> Over cap</span>'+
+          '<span><i class="cap"></i> Cap = '+CAP+'h</span>'+
+        '</div>'+
+      '</div>'+
+
+      '<div class="card pad">'+
+        '<div class="sechead" data-feat '+
+          'data-feat-eb="Mockup 4 · Finder" '+
+          'data-feat-title="Who is free? (free-slot finder)" '+
+          'data-feat-what="Pick a day-pair and an hour. The tool lists every teacher on this team who has NO class booked in that exact slot — their hour is empty, a break, or a voice-note block." '+
+          'data-feat-why="A parent wants Tuesday at 7. Instead of scanning ten timetables, you read one list of who is open and offer it on the spot — you fill a gap instead of losing the booking." '+
+          'data-feat-crm="Arbor ships a “Free Staff Finder” and Teachworks has an all-teachers day view for exactly this — “who is available at this time?” — so you can place a new lesson without a clash." '+
+          'data-feat-edge="It reads your real grid, so breaks and voice-note hours don’t falsely show as “free” — only genuinely open teaching hours surface.">'+
+          '<span class="feat-dot">i</span>'+
+          '<span class="t">Who is free?</span>'+
+          '<span class="sub">free-slot finder</span>'+
+        '</div>'+
+        '<div class="field" style="margin-bottom:12px"><label>Day-pair</label><div class="seg" id="daySeg"></div></div>'+
+        '<div class="field" style="margin-bottom:6px"><label>Hour</label><select id="hourSel"></select></div>'+
+        '<div class="freecount" id="freeCount"></div>'+
+        '<div class="freewrap" id="freeWrap"></div>'+
+      '</div>'+
+
+    '</div>'+
+
+    // overload / balance ----------------------------------------------------
+    '<div class="card pad" style="margin-top:18px">'+
+      '<div class="sechead" data-feat '+
+        'data-feat-eb="Mockup 4 · Balance" '+
+        'data-feat-title="Overload &amp; balance suggestions" '+
+        'data-feat-what="Flags any teacher running at 80% of the cap or more and suggests moving a group to someone with spare capacity. If everyone is in a healthy range it just says so." '+
+        'data-feat-why="Turns the bars into an action: it doesn’t only show overload, it points at who could take the spillover — the difference between noticing a problem and fixing it." '+
+        'data-feat-crm="Teach ’n Go nudges you with scheduled-hour totals “to avoid overload”; this adds the missing half — the re-balance suggestion." '+
+        'data-feat-edge="Still a soft nudge, never a block — you decide whether to move a group. The tool only makes the imbalance and the obvious fix visible.">'+
+        '<span class="feat-dot">i</span>'+
+        '<span class="t">Overload &amp; balance</span>'+
+        '<span class="sub">teachers near or over the cap</span>'+
+      '</div>'+
+      '<div id="balance"></div>'+
+    '</div>';
+
+  // ---- KPI render ----------------------------------------------------------
+  function renderKpis(){
+    var t = team();
+    var teachers = t.teachers;
+    var totalHrs = classSlots(t).length;                 // 1 class slot = 1 hr
+    var hoursArr = teachers.map(function(tt){ return hoursFor(t,tt); });
+    var avgUtil = teachers.length ? Math.round(hoursArr.reduce(function(a,b){return a+b/CAP;},0)/teachers.length*100) : 0;
+    var overloaded = hoursArr.filter(function(h){ return h>CAP; }).length;
+    var freeHrs = freeSlots(t).length;
+
+    var kpis = [
+      { ic:'⏱️', acc:'accent-navy', v:totalHrs, l:'Total teaching hours / week',
+        ft:{ eb:'KPI', title:'Total teaching hours / week',
+          what:'Every class hour this team teaches in a week — one count across all teachers and all three day-pairs.',
+          why:'Your raw capacity in use. Track it week to week and you can see the centre filling up or emptying out.',
+          crm:'Arbor’s “Teacher Hours” report rolls every taught period into one total exactly like this.' } },
+      { ic:'📊', acc:'accent-gold', v:avgUtil+'%', l:'Avg utilisation',
+        ft:{ eb:'KPI', title:'Average utilisation',
+          what:'Average of each teacher’s hours ÷ the 30-hour cap, across the whole team.',
+          why:'One number for “how full is the team?” — low means spare capacity to sell, high means it’s time to hire.',
+          crm:'Utilisation % is the headline metric on staffing dashboards in Arbor and Teachworks.' } },
+      { ic:'🚨', acc:'accent-red', v:overloaded, l:'Overloaded teachers',
+        ft:{ eb:'KPI', title:'Overloaded teachers',
+          what:'How many teachers are over the 30-hour cap right now.',
+          why:'Your burnout early-warning. Zero is the target; anything above it is a conversation to have this week.',
+          crm:'Teach ’n Go surfaces scheduled hours “to avoid overload” — a soft visibility flag, the same idea here.' } },
+      { ic:'🟢', acc:'accent-green', v:freeHrs, l:'Free hours',
+        ft:{ eb:'KPI', title:'Free hours',
+          what:'Count of genuinely open teaching cells across the week (hours marked free — not breaks or voice-notes).',
+          why:'Spare slots you can sell or fill with a waitlisted group, without overloading anyone.',
+          crm:'Mirrors Arbor’s “Free Staff Finder” — the open-capacity side of the same data.' } },
+    ];
+
+    document.getElementById('kpis').innerHTML = kpis.map(function(k){
+      return '<div class="kpi '+k.acc+'" data-feat '+
+        'data-feat-eb="'+esc(k.ft.eb)+'" data-feat-title="'+esc(k.ft.title)+'" '+
+        'data-feat-what="'+esc(k.ft.what)+'" data-feat-why="'+esc(k.ft.why)+'" data-feat-crm="'+esc(k.ft.crm)+'">'+
+        '<div class="ic" style="background:var(--navy-50)">'+k.ic+'</div>'+
+        '<div class="v">'+k.v+'</div>'+
+        '<div class="l">'+k.l+'</div>'+
+      '</div>';
+    }).join('');
+  }
+
+  // ---- workload bars render ------------------------------------------------
+  function renderBars(){
+    var t = team();
+    var rows = t.teachers.map(function(tt){
+      return { teacher:tt, hours:hoursFor(t,tt), groups:groupsFor(t,tt) };
+    }).sort(function(a,b){ return b.hours - a.hours; });
+
+    var html = rows.map(function(r){
+      var pct = Math.min(100, Math.round(r.hours/CAP*100));   // clamp bar width
+      var util = Math.round(r.hours/CAP*100);                 // true utilisation
+      var cls = loadClass(r.hours);
+      var capPct = 100;                                       // cap line sits at full bar (cap is the bar's 100%)
+      var fclass = (cls==='over'?'over':cls==='full'?'full':'ok');
+      return '<div class="wbar-row" '+
+        'data-feat-eb="Teacher load" '+
+        'data-feat-title="'+esc(window.tname(r.teacher))+' — weekly load" '+
+        'data-feat-what="'+esc(window.tname(r.teacher)+' teaches '+r.hours+' hours across '+r.groups+' group'+(r.groups===1?'':'s')+' this week — '+util+'% of the '+CAP+'-hour cap.')+'" '+
+        'data-feat-why="'+esc(cls==='over' ? 'Over the cap — a candidate to move a group off before quality or attendance slips.' : cls==='full' ? 'Near the cap — healthy but with little slack; avoid stacking more onto this teacher.' : 'Comfortable load with room to take another group if a booking comes in.')+'" '+
+        'data-feat-crm="The cap is a SOFT limit — like Teach ’n Go’s overload warning, it never blocks adding a class, it only makes the load visible so you choose on purpose.">'+
+        '<div class="nm">'+esc(window.tname(r.teacher))+'</div>'+
+        '<div class="wbar">'+
+          '<i class="'+fclass+'" style="width:'+pct+'%">'+r.hours+'h</i>'+
+          '<div class="cap" style="left:'+capPct+'%"></div>'+
+        '</div>'+
+        '<div class="meta"><b>'+util+'%</b> · '+r.groups+' grp'+(r.groups===1?'':'s')+'</div>'+
+      '</div>';
+    }).join('');
+    document.getElementById('bars').innerHTML = html;
+  }
+
+  // ---- free-slot finder ----------------------------------------------------
+  var finderDay = null, finderHour = null;
+
+  function buildFinderControls(){
+    var t = team();
+    // day-pair segmented buttons
+    document.getElementById('daySeg').innerHTML = window.DAYS.map(function(d){
+      return '<button data-day="'+esc(d)+'">'+esc(window.DAYLAB[d]||d)+'</button>';
+    }).join('');
+    // hour select from team hours
+    document.getElementById('hourSel').innerHTML = t.hours.map(function(h){
+      return '<option value="'+h+'">'+esc(window.HLAB[h]||(h+':00'))+'</option>';
+    }).join('');
+
+    // default selections valid for this team
+    if(window.DAYS.indexOf(finderDay)<0) finderDay = window.DAYS[0];
+    if(t.hours.indexOf(finderHour)<0)    finderHour = t.hours[0];
+
+    // reflect state
+    Array.prototype.forEach.call(document.querySelectorAll('#daySeg button'), function(b){
+      b.classList.toggle('on', b.getAttribute('data-day')===finderDay);
+    });
+    document.getElementById('hourSel').value = String(finderHour);
+
+    // wire (delegation-free; rebuilt each team switch)
+    document.getElementById('daySeg').onclick = function(e){
+      var b = e.target.closest('button[data-day]'); if(!b) return;
+      finderDay = b.getAttribute('data-day');
+      Array.prototype.forEach.call(document.querySelectorAll('#daySeg button'), function(x){
+        x.classList.toggle('on', x===b);
+      });
+      updateFinder();
+    };
+    document.getElementById('hourSel').onchange = function(){
+      finderHour = Number(this.value);
+      updateFinder();
+    };
+  }
+
+  function updateFinder(){
+    var t = team();
+    // a teacher is FREE at (day,hour) if they have NO class slot there
+    var busy = {};
+    for(var i=0;i<t.slots.length;i++){
+      var s = t.slots[i];
+      if(s.day===finderDay && s.h===finderHour && s.type==='class') busy[s.t]=1;
+    }
+    var freeTeachers = t.teachers.filter(function(tt){ return !busy[tt]; });
+
+    var cnt = document.getElementById('freeCount');
+    if(freeTeachers.length){
+      cnt.className = 'freecount';
+      cnt.innerHTML = '<b>'+freeTeachers.length+'</b> of '+t.teachers.length+' teachers free at '+esc(window.DAYLAB[finderDay]||finderDay)+' · '+esc(window.HLAB[finderHour]||finderHour);
+    } else {
+      cnt.className = 'freecount busy';
+      cnt.innerHTML = 'Everyone is teaching at '+esc(window.DAYLAB[finderDay]||finderDay)+' · '+esc(window.HLAB[finderHour]||finderHour);
+    }
+
+    document.getElementById('freeWrap').innerHTML = freeTeachers.map(function(tt){
+      var nm = window.tname(tt);
+      var initials = nm.split(/\s+/).slice(0,2).map(function(w){ return w.charAt(0); }).join('').toUpperCase();
+      return '<span class="freechip"><span class="av navy">'+esc(initials)+'</span>'+esc(nm)+'</span>';
+    }).join('');
+  }
+
+  // ---- overload / balance --------------------------------------------------
+  function renderBalance(){
+    var t = team();
+    var loaded = t.teachers.map(function(tt){
+      return { teacher:tt, hours:hoursFor(t,tt) };
+    }).filter(function(r){ return r.hours >= CAP*FULL; })   // 80%+ of cap
+      .sort(function(a,b){ return b.hours - a.hours; });
+
+    var wrap = document.getElementById('balance');
+    if(!loaded.length){
+      wrap.innerHTML = '<div class="banner ok"><span>✅</span><div>All teachers within a healthy load — nobody is at 80% of the '+CAP+'-hour cap. Spare capacity is available in the finder above.</div></div>';
+      return;
+    }
+    wrap.innerHTML = loaded.map(function(r){
+      var over = r.hours > CAP;
+      var pill = over ? '<span class="pill overdue">OVER CAP</span>' : '<span class="pill pending">NEAR CAP</span>';
+      var util = Math.round(r.hours/CAP*100);
+      var sug = over
+        ? 'Move 1 group to a teacher under load to bring this back under '+CAP+'h.'
+        : 'Avoid stacking more groups here — keep '+window.tname(r.teacher).split(' ')[0]+' below the cap.';
+      return '<div class="balrow">'+
+        '<div class="av navy">'+esc(window.tname(r.teacher).split(/\s+/).slice(0,2).map(function(w){return w.charAt(0);}).join('').toUpperCase())+'</div>'+
+        '<div class="grow"><div class="nm">'+esc(window.tname(r.teacher))+' · '+r.hours+'h ('+util+'%)</div>'+
+        '<div class="sug">'+esc(sug)+'</div></div>'+
+        pill+
+      '</div>';
+    }).join('');
+  }
+
+  // ---- master render -------------------------------------------------------
+  function render(){
+    renderKpis();
+    renderBars();
+    buildFinderControls();
+    updateFinder();
+    renderBalance();
+  }
+
+  // ---- team switch ---------------------------------------------------------
+  var teamSeg = document.getElementById('teamSeg');
+  Array.prototype.forEach.call(teamSeg.querySelectorAll('button'), function(b){
+    b.classList.toggle('on', b.getAttribute('data-team')===teamKey);
+  });
+  teamSeg.addEventListener('click', function(e){
+    var b = e.target.closest('button[data-team]'); if(!b) return;
+    teamKey = b.getAttribute('data-team');
+    Array.prototype.forEach.call(teamSeg.querySelectorAll('button'), function(x){
+      x.classList.toggle('on', x===b);
+    });
+    render();
+  });
+
+  render();
+};
+</script>
+</body></html>

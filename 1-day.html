@@ -1,0 +1,345 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0"><title>Teacher Day — Ahmed Hassan Academy</title><link rel="stylesheet" href="shared.css"></head>
+<body data-page="day" data-title="Teacher Day" data-sub="Every working hour for one teacher — class, break or voice-note, with start &amp; end dates">
+<div class="shell"><aside class="side" id="side"></aside><main class="main"><header class="topbar" id="topbar"></header><div class="content" id="content"></div></main></div>
+<script src="data.js"></script><script src="app.js"></script>
+<style>
+  /* page-local helpers only — everything else comes from brand.css / shared.css */
+  .day-grid{ display:grid; grid-template-columns:1.6fr 1fr; gap:18px; align-items:start; }
+  @media(max-width:1040px){ .day-grid{ grid-template-columns:1fr; } }
+  .av-row{ display:flex; gap:8px; overflow-x:auto; padding:4px 2px 6px; }
+  .av-chip{ display:inline-flex; align-items:center; gap:8px; padding:5px 12px 5px 5px; border-radius:999px;
+    border:1.5px solid var(--line); background:#fff; cursor:pointer; flex-shrink:0; transition:.15s; font-weight:800;
+    font-size:12.5px; color:var(--muted); }
+  .av-chip:hover{ border-color:var(--navy-light); }
+  .av-chip.on{ border-color:var(--navy); background:var(--navy-50); color:var(--navy); }
+  .av-chip .av{ width:30px; height:30px; font-size:11px; border-radius:9px; }
+  .ctl-blk{ display:flex; flex-direction:column; gap:7px; }
+  .ctl-blk > .eyebrow{ margin:0; }
+  .tl-block{ cursor:pointer; }
+  .tl-meta{ display:flex; align-items:center; gap:8px; flex-wrap:wrap; margin-top:5px; font-size:11.5px; font-weight:700; }
+  .tl-block .lv{ font-size:14.5px; font-weight:900; letter-spacing:-.01em; }
+  .tl-block .cd{ opacity:.82; font-size:11px; font-weight:700; }
+  .tl-block .dates{ font-variant-numeric:tabular-nums; }
+  .pill.ok2{ background:rgba(255,255,255,.18); color:#fff; }
+  .pill.greyp{ background:rgba(255,255,255,.16); color:#E6EAF6; }
+  .nowline{ position:relative; height:0; }
+  .nowline > i{ position:absolute; left:-6px; right:0; top:0; height:2px; background:var(--brand-red); border-radius:2px; }
+  .nowline > b{ position:absolute; left:-58px; top:-8px; font-size:9.5px; font-weight:900; color:var(--brand-red);
+    background:var(--red-50); padding:1px 6px; border-radius:999px; }
+  .grp-row{ display:flex; align-items:center; gap:10px; padding:9px 4px; border-bottom:1px solid var(--line); cursor:pointer; transition:.12s; }
+  .grp-row:last-child{ border-bottom:none; }
+  .grp-row:hover{ background:var(--navy-50); border-radius:9px; }
+  .grp-row .gl{ font-weight:800; color:var(--navy); font-size:13px; }
+  .grp-row .gc{ font-size:11px; color:var(--faint); font-weight:700; margin-top:1px; font-variant-numeric:tabular-nums; }
+  .grp-row .gd{ font-size:11.5px; font-weight:700; color:var(--muted); font-variant-numeric:tabular-nums; text-align:right; }
+  .kpi.mini .v{ font-size:24px; } .kpi.mini{ padding:14px; cursor:pointer; }
+</style>
+<script>
+window.PAGE_INIT=function(){
+  var content=document.getElementById('content');
+
+  // ---- state ----
+  var teamKey='semi';
+  var teacher=TEAMS.semi.teachers[0];          // full name, matches slots[].t
+  var day='Sun- Wed';
+
+  // short code helper: data codes look like "June_3_Wed_5pm_con1_SP(Al... #8"
+  function shortCode(c){ if(!c) return ''; return c.replace(/\s*#\d+\s*$/,'').replace(/\.\.\.$/,'').replace(/_/g,' ').slice(0,26); }
+
+  function slotFor(h){
+    return TEAMS[teamKey].slots.find(function(s){ return s.t===teacher && s.day===day && s.h===h; }) || null;
+  }
+  function classSlots(){
+    return TEAMS[teamKey].slots.filter(function(s){ return s.t===teacher && s.day===day && s.type==='class'; });
+  }
+
+  // bucket -> pill class (used inside dark class blocks + light group list)
+  function pillClassDark(bk){ return bk==='soon'?'overdue':bk==='warn'?'pending':bk==='done'?'greyp':'ok2'; }
+  function pillClassLight(bk){ return bk==='soon'?'overdue':bk==='warn'?'pending':bk==='done'?'done':'pending'; }
+  function daysLabel(end){
+    if(!end) return {txt:'—',bk:'none'};
+    var dd=dayDiff(TODAY,end), bk=bucket(dd);
+    var txt = dd<0 ? (Math.abs(dd)+'d ago') : dd===0 ? 'ends today' : dd+'d left';
+    return {txt:txt, bk:bk, dd:dd};
+  }
+
+  // =========================================================================
+  // CONTROLS BAR  (built once; re-render only repaints timeline + right col)
+  // =========================================================================
+  var bar=document.createElement('div');
+  bar.className='card pad';
+  bar.style.marginBottom='18px';
+  bar.innerHTML =
+    '<div class="row" style="gap:22px;align-items:flex-start;flex-wrap:wrap">'+
+      '<div class="ctl-blk"><div class="eyebrow">Team</div>'+
+        '<div class="seg" id="teamSeg">'+
+          '<button data-team="semi">Semi-Private</button>'+
+          '<button data-team="private">Private</button>'+
+          '<button data-team="morning">Morning</button>'+
+        '</div></div>'+
+      '<div class="ctl-blk grow" style="min-width:220px"><div class="eyebrow">Teacher</div>'+
+        '<div class="av-row" id="teacherRow"></div></div>'+
+      '<div class="ctl-blk"><div class="eyebrow">Day-pair</div>'+
+        '<div class="seg" id="daySeg"></div></div>'+
+      '<div class="ctl-blk" style="margin-left:auto"><div class="eyebrow">Actions</div>'+
+        '<div class="row" style="gap:8px">'+
+          '<button class="btn primary" '+
+            'data-feat-eb="Data entry" data-feat-title="Add a slot to this day" '+
+            'data-feat-what="Opens a form to drop a new hour-slot onto this teacher\'s day — pick a type (class, break or voice-note), a day-pair, the hour, and the group\'s start &amp; end dates." '+
+            'data-feat-why="This is how the timeline gets filled. One slot = one typed hour, so nothing is left as an unexplained gap." '+
+            'data-feat-crm="OpenEduCat’s &quot;Generate Sessions&quot; takes a start+end date and a weekly pattern and creates every hour between them, refusing to double-book the teacher.">+ Add slot</button>'+
+          '<button class="btn ghost" '+
+            'data-feat-eb="Output" data-feat-title="Print this teacher’s day" data-feat-what="Renders this single-teacher timeline as a clean A4 sheet — every hour, the level, group code and end date — to hand to the teacher or pin on the wall." '+
+            'data-feat-why="Teachers and front-desk still want a paper day-sheet. The same typed slots that drive the screen drive the printout, so they can never disagree." '+
+            'data-feat-crm="Teachworks and Arbor both export a per-teacher daily timetable; the printed sheet is just the same slot data laid out for A4.">🖨 Print day</button>'+
+        '</div></div>'+
+    '</div>';
+  content.appendChild(bar);
+
+  // grid holder for the two columns
+  var grid=document.createElement('div');
+  grid.className='day-grid';
+  grid.innerHTML='<div id="leftCol"></div><div id="rightCol" class="col" style="gap:16px"></div>';
+  content.appendChild(grid);
+
+  // ---- team segment ----
+  var teamSeg=document.getElementById('teamSeg');
+  teamSeg.addEventListener('click',function(e){
+    var b=e.target.closest('button[data-team]'); if(!b) return;
+    teamKey=b.getAttribute('data-team');
+    teacher=TEAMS[teamKey].teachers[0];     // reset to first teacher of new team
+    paintTeamSeg(); paintTeacherRow(); render();
+  });
+  function paintTeamSeg(){
+    teamSeg.querySelectorAll('button').forEach(function(b){
+      b.classList.toggle('on', b.getAttribute('data-team')===teamKey);
+    });
+  }
+
+  // ---- teacher chips ----
+  var teacherRow=document.getElementById('teacherRow');
+  function paintTeacherRow(){
+    teacherRow.innerHTML='';
+    TEAMS[teamKey].teachers.forEach(function(full){
+      var short=tname(full);
+      var initials=short.split(' ').map(function(w){return w[0];}).slice(0,2).join('').toUpperCase();
+      var chip=document.createElement('button');
+      chip.className='av-chip'+(full===teacher?' on':'');
+      chip.innerHTML='<span class="av navy">'+initials+'</span>'+short;
+      chip.addEventListener('click',function(){
+        teacher=full;
+        teacherRow.querySelectorAll('.av-chip').forEach(function(c){ c.classList.remove('on'); });
+        chip.classList.add('on');
+        render();
+      });
+      teacherRow.appendChild(chip);
+    });
+  }
+
+  // ---- day segment ----
+  var daySeg=document.getElementById('daySeg');
+  DAYS.forEach(function(d){
+    var b=document.createElement('button');
+    b.textContent=DAYLAB[d];
+    b.setAttribute('data-day',d);
+    daySeg.appendChild(b);
+  });
+  daySeg.addEventListener('click',function(e){
+    var b=e.target.closest('button[data-day]'); if(!b) return;
+    day=b.getAttribute('data-day');
+    paintDaySeg(); render();
+  });
+  function paintDaySeg(){
+    daySeg.querySelectorAll('button').forEach(function(b){
+      b.classList.toggle('on', b.getAttribute('data-day')===day);
+    });
+  }
+
+  // =========================================================================
+  // RENDER  (left timeline + right column)
+  // =========================================================================
+  function render(){
+    renderTimeline();
+    renderRight();
+  }
+
+  function renderTimeline(){
+    var hours=TEAMS[teamKey].hours;
+    var nowH=new Date().getHours();        // for the optional NOW line
+    var html='<div class="card pad"><div class="card-h"><span class="feat-dot">i</span>'+
+      '<span class="t">'+tname(teacher)+' · '+DAYLAB[day]+'</span>'+
+      '<span class="sub">'+TEAMS[teamKey].label+' · click any hour</span></div>'+
+      '<div class="tl">';
+
+    hours.forEach(function(h){
+      var s=slotFor(h);
+      html+='<div class="tl-hour"><span class="hr">'+HLAB[h]+'</span>';
+
+      // NOW line just under the matching hour, only if today's hour is in range
+      if(h===nowH){ html+='<div class="nowline"><b>NOW</b><i></i></div>'; }
+
+      if(!s || s.type==='free'){
+        html+='<div class="tl-block free" '+
+          'data-feat-eb="Free vs busy" data-feat-title="Free hour — open capacity" '+
+          'data-feat-what="No slot is typed for this hour, so '+tname(teacher)+' is genuinely free here on '+DAYLAB[day]+'. A free hour is simply an empty cell — nothing was entered." '+
+          'data-feat-why="This is how you spot spare capacity: an empty hour you can sell, move a waitlisted group into, or use to rebalance the team." '+
+          'data-feat-crm="Arbor’s &quot;Free Staff Finder&quot; works the same way — it shows the gaps where no slot exists, then lets you book one in.">'+
+          'Free hour — available</div>';
+      } else if(s.type==='break'){
+        html+='<div class="tl-block brk" '+
+          'data-feat-eb="Typed non-teaching time" data-feat-title="Break" '+
+          'data-feat-what="A break is stored as its own typed slot, not left as a blank gap. The teacher is on the clock but not teaching this hour." '+
+          'data-feat-why="If breaks were blank they’d look like free capacity and you’d try to book over them. Typing the break protects the teacher’s rest hour." '+
+          'data-feat-crm="Arbor models breaks, cover and PPA as distinct slot types for exactly this reason — busy-but-not-teaching never reads as free.">'+
+          'Break</div>';
+      } else if(s.type==='voice'){
+        html+='<div class="tl-block voice" '+
+          'data-feat-eb="The key research insight" data-feat-title="Voice-note duty" '+
+          'data-feat-what="This 4–5 PM hour is reserved for recording students’ voice-notes — a real, typed slot before classes start, not a hidden gap." '+
+          'data-feat-why="This is THE lesson from the research: make non-teaching work (voice-notes, prep, cover) a real slot so the teacher correctly reads as busy and nobody books a class over their voice-note hour." '+
+          'data-feat-crm="Arbor’s universal trick: never leave non-teaching time empty — give breaks, prep and duties their own slot type. Your voice-note row is exactly that pattern, applied to your academy’s real workflow.">'+
+          '🎙 Voice-note duty'+
+          '<div class="tl-meta"><span class="pill greyp">4–5 PM</span><span style="opacity:.85">before classes · record student voice-notes</span></div>'+
+          '</div>';
+      } else { // class
+        var dl=daysLabel(s.end);
+        html+='<div class="tl-block manual" data-class-h="'+h+'">'+
+          '<div class="lv">'+s.level+'</div>'+
+          '<div class="cd">'+shortCode(s.code)+'</div>'+
+          '<div class="tl-meta">'+
+            '<span class="dates">'+fmt(D(s.start))+' → '+fmt(D(s.end))+'</span>'+
+            '<span class="pill '+pillClassDark(dl.bk)+'">'+dl.txt+'</span>'+
+            (s.n!=null?'<span class="pill ok2">session #'+s.n+'</span>':'')+
+          '</div>'+
+        '</div>';
+      }
+      html+='</div>'; // /tl-hour
+    });
+
+    html+='</div></div>';
+    var left=document.getElementById('leftCol');
+    left.innerHTML=html;
+
+    // wire class blocks to showFeature with live group details
+    left.querySelectorAll('.tl-block.manual[data-class-h]').forEach(function(node){
+      var h=Number(node.getAttribute('data-class-h'));
+      var s=slotFor(h);
+      node.addEventListener('click',function(){
+        var dl=daysLabel(s.end);
+        var leftPhrase = dl.dd<0 ? ('finished '+Math.abs(dl.dd)+' days ago')
+                        : dl.dd===0 ? 'finishing today'
+                        : ('with '+dl.dd+' days left');
+        showFeature({
+          eb:'Class slot',
+          title:s.level+' class',
+          what:'This hour ('+HLAB[h]+') '+tname(teacher)+' teaches '+s.level+' (group '+shortCode(s.code)+'). It runs '+fmt(D(s.start))+' → '+fmt(D(s.end))+', '+leftPhrase+'.',
+          why:'It is stored as one typed slot — teacher + group + hour + day-pair + start/end. The end date drives the &quot;ending soon&quot; colour, so you see this group winding down before the hour empties.',
+          crm:'OpenEduCat and Teachworks store exactly this: faculty + group + time + start/end date. There is no separate per-hour &quot;activity&quot; field — the slot itself IS the activity.'
+        });
+      });
+    });
+  }
+
+  function renderRight(){
+    var right=document.getElementById('rightCol');
+    var classes=classSlots();
+    var freeCount=TEAMS[teamKey].hours.filter(function(h){ var s=slotFor(h); return !s || s.type==='free'; }).length;
+
+    // distinct groups today = number of class slots (each is its own group here)
+    var groupCount=classes.length;
+
+    // soonest-ending class
+    var sorted=classes.slice().filter(function(s){return s.end;}).sort(function(a,b){
+      return dayDiff(TODAY,a.end)-dayDiff(TODAY,b.end);
+    });
+    var next=sorted.length?sorted[0]:null;
+    var nextDl=next?daysLabel(next.end):null;
+
+    // ---- KPI card ----
+    var kpiCard=document.createElement('div');
+    kpiCard.className='card pad';
+    kpiCard.innerHTML=
+      '<div class="card-h"><span class="t">Today at a glance</span>'+
+        '<span class="sub">'+tname(teacher)+' · '+DAYLAB[day]+'</span></div>'+
+      '<div class="kpis" style="grid-template-columns:1fr 1fr;gap:12px">'+
+        '<div class="kpi mini accent-navy" '+
+          'data-feat-eb="Daily load" data-feat-title="Teaching hours today" '+
+          'data-feat-what="How many of this teacher’s hours on '+DAYLAB[day]+' are actual class slots — here, '+groupCount+'." '+
+          'data-feat-why="The headline number for &quot;how busy is this teacher today&quot;, counting only teaching, not breaks or voice-notes." '+
+          'data-feat-crm="Arbor’s &quot;Teacher Hours&quot; report counts periods by type — teaching hours are tallied separately from cover and PPA.">'+
+          '<div class="v">'+groupCount+'</div><div class="l">Teaching hours</div></div>'+
+        '<div class="kpi mini accent-gold" '+
+          'data-feat-eb="Groups" data-feat-title="Groups taught today" '+
+          'data-feat-what="The number of distinct groups this teacher runs on '+DAYLAB[day]+'. Each class slot is one group." '+
+          'data-feat-why="Tells you how many separate cohorts depend on this teacher today — useful when planning cover or a swap." '+
+          'data-feat-crm="In OpenEduCat / Teachworks a &quot;group&quot; (a.k.a. batch / class) is the unit a slot points to; counting them per day is a standard timetable metric.">'+
+          '<div class="v">'+groupCount+'</div><div class="l">Groups</div></div>'+
+        '<div class="kpi mini accent-green" '+
+          'data-feat-eb="Capacity" data-feat-title="Free hours today" '+
+          'data-feat-what="Hours on '+DAYLAB[day]+' with no slot typed — '+freeCount+' here. These are sellable / fillable hours." '+
+          'data-feat-why="Spare capacity at a glance: where you could add a class, move a waitlisted group, or rebalance the team." '+
+          'data-feat-crm="Arbor’s Free Staff Finder surfaces exactly these empty hours so the office can book into them.">'+
+          '<div class="v">'+freeCount+'</div><div class="l">Free hours</div></div>'+
+        '<div class="kpi mini accent-red" '+
+          'data-feat-eb="Ending soon" data-feat-title="Next group to finish" '+
+          'data-feat-what="'+(next?('The soonest-ending group on this day is '+next.level+', finishing '+fmt(D(next.end))+' ('+nextDl.txt+').'):'No dated classes on this day yet.')+'" '+
+          'data-feat-why="Warns you which cohort frees up first, so you can re-book that hour or graduate the group on time." '+
+          'data-feat-crm="This is your edge — most CRMs (Teachworks, Arbor) just let freed time appear as a gap; few rank groups by &quot;next to finish&quot;.">'+
+          '<div class="v" style="font-size:18px;line-height:1.15">'+(next?nextDl.txt:'—')+'</div>'+
+          '<div class="l">'+(next?('Next: '+next.level+' · '+fmt(D(next.end))):'No ending date')+'</div></div>'+
+      '</div>';
+    right.innerHTML='';
+    right.appendChild(kpiCard);
+
+    // ---- groups list card (sorted by end asc) ----
+    var listCard=document.createElement('div');
+    listCard.className='card pad';
+    var rowsHtml='';
+    if(sorted.length){
+      sorted.forEach(function(s){
+        var dl=daysLabel(s.end);
+        rowsHtml+='<div class="grp-row" data-grp-h="'+s.h+'">'+
+          '<div class="grow"><div class="gl">'+s.level+'</div>'+
+            '<div class="gc">'+shortCode(s.code)+' · '+HLAB[s.h]+'</div></div>'+
+          '<div class="col" style="align-items:flex-end;gap:4px">'+
+            '<div class="gd">'+fmt(D(s.end))+'</div>'+
+            '<span class="pill '+pillClassLight(dl.bk)+'">'+dl.txt+'</span>'+
+          '</div>'+
+        '</div>';
+      });
+    } else {
+      rowsHtml='<p class="muted" style="font-size:13px">No dated class groups on '+DAYLAB[day]+' for this teacher.</p>';
+    }
+    listCard.innerHTML=
+      '<div class="card-h"><span class="t">This teacher’s groups</span>'+
+        '<span class="sub">soonest to finish first</span></div>'+rowsHtml;
+    right.appendChild(listCard);
+
+    // wire group rows
+    listCard.querySelectorAll('.grp-row[data-grp-h]').forEach(function(node){
+      var h=Number(node.getAttribute('data-grp-h'));
+      var s=slotFor(h);
+      node.addEventListener('click',function(){
+        var dl=daysLabel(s.end);
+        var leftPhrase = dl.dd<0 ? ('finished '+Math.abs(dl.dd)+' days ago')
+                        : dl.dd===0 ? 'finishing today'
+                        : ('with '+dl.dd+' days left');
+        showFeature({
+          eb:'Class slot',
+          title:s.level+' class',
+          what:tname(teacher)+' teaches '+s.level+' (group '+shortCode(s.code)+') at '+HLAB[h]+' on '+DAYLAB[day]+'. It runs '+fmt(D(s.start))+' → '+fmt(D(s.end))+', '+leftPhrase+'.',
+          why:'Stored as one typed slot. The end date drives the &quot;ending soon&quot; colour and this sorted list, so the group nearest to finishing always floats to the top.',
+          crm:'OpenEduCat / Teachworks store exactly this: faculty + group + time + start/end. No per-hour activity field — the slot IS the activity.'
+        });
+      });
+    });
+  }
+
+  // ---- first paint ----
+  paintTeamSeg();
+  paintTeacherRow();
+  paintDaySeg();
+  render();
+};
+</script>
+</body></html>
